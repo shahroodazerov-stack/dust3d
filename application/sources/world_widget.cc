@@ -27,7 +27,11 @@ WorldWidget::WorldWidget(QWidget* parent)
     : QOpenGLWidget(parent)
 {
     QSurfaceFormat fmt = format();
+#if defined(Q_OS_ANDROID)
+    fmt.setSamples(0);
+#else
     fmt.setSamples(4);
+#endif
     setFormat(fmt);
 
     setContextMenuPolicy(Qt::CustomContextMenu);

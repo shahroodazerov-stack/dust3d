@@ -37,11 +37,14 @@ void ModelOpenGLObject::copyMeshToOpenGL()
     m_meshTriangleVertexCount = 0;
     if (mesh) {
         QOpenGLVertexArrayObject::Binder binder(&m_vertexArrayObject);
-        if (m_buffer.isCreated())
-            m_buffer.destroy();
-        m_buffer.create();
+        if (!m_buffer.isCreated())
+            m_buffer.create();
         m_buffer.bind();
-        m_buffer.allocate(mesh->triangleVertices(), mesh->triangleVertexCount() * sizeof(ModelOpenGLVertex));
+        const int byteSize = mesh->triangleVertexCount() * static_cast<int>(sizeof(ModelOpenGLVertex));
+        if (m_buffer.size() != byteSize)
+            m_buffer.allocate(mesh->triangleVertices(), byteSize);
+        else
+            m_buffer.write(0, mesh->triangleVertices(), byteSize);
         m_meshTriangleVertexCount = mesh->triangleVertexCount();
         QOpenGLFunctions* f = QOpenGLContext::currentContext()->functions();
         f->glEnableVertexAttribArray(0);

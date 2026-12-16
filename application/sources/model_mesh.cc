@@ -39,6 +39,11 @@ ModelMesh::ModelMesh(const ModelMesh& mesh)
     this->m_skeletonVertexCount = mesh.m_skeletonVertexCount;
 }
 
+const ModelOpenGLVertex* ModelMesh::triangleVertices() const
+{
+    return m_triangleVertices;
+}
+
 int ModelMesh::triangleVertexCount() const
 {
     return m_triangleVertexCount;

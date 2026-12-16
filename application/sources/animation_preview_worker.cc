@@ -49,11 +49,17 @@ void AnimationPreviewWorker::process()
         }
     }
 
-    // Generate a mesh for every frame
+    // Generate a mesh for every frame (or for a reduced frame rate when requested)
+    const float minFrameStep = m_maxFrameRate > 0.0f ? 1.0f / m_maxFrameRate : 0.0f;
+    float nextSampleTime = -1.0f;
     for (const auto& frame : animationClip.frames) {
         // The terminal loop key is required by exporters but duplicates frame zero.
         if (animationClip.loop && frame.time >= animationClip.durationSeconds)
             continue;
+        if (minFrameStep > 0.0f && nextSampleTime >= 0.0f && frame.time + 1e-4f < nextSampleTime)
+            continue;
+        if (minFrameStep > 0.0f)
+            nextSampleTime = frame.time + minFrameStep;
         RigStructure poseRig = m_rigStructure;
 
         for (auto& boneNode : poseRig.bones) {

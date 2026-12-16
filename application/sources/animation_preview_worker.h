@@ -53,6 +53,14 @@ public:
         m_soundEnabled = enabled;
     }
 
+    // Limit the number of generated mesh frames per second. Zero keeps every
+    // frame of the clip. The welcome preview uses this to keep its memory and
+    // CPU footprint small on phones.
+    void setMaxFrameRate(float frameRate)
+    {
+        m_maxFrameRate = frameRate;
+    }
+
     void setTextureImage(std::unique_ptr<QImage> textureImage)
     {
         m_textureImage = std::move(textureImage);
@@ -101,6 +109,7 @@ private:
     float m_movementDirectionZ = 0.0f;
     float m_durationSeconds = 0.0f;
     float m_frameInterval = 0.0f;
+    float m_maxFrameRate = 0.0f;
     std::vector<float> m_frameTimes;
 };
 

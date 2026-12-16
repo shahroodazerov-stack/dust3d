@@ -27,7 +27,11 @@ ModelWidget::ModelWidget(QWidget* parent)
 
     QSurfaceFormat fmt = format();
     fmt.setAlphaBufferSize(8);
+#if defined(Q_OS_ANDROID)
+    fmt.setSamples(0);
+#else
     fmt.setSamples(4);
+#endif
     setFormat(fmt);
 
     setContextMenuPolicy(Qt::CustomContextMenu);

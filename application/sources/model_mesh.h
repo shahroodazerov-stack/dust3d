@@ -31,6 +31,7 @@ public:
     ModelMesh();
     ~ModelMesh();
     ModelOpenGLVertex* triangleVertices();
+    const ModelOpenGLVertex* triangleVertices() const;
     int triangleVertexCount() const;
     const std::vector<dust3d::Vector3>& vertices();
     const std::vector<std::vector<size_t>>& faces();

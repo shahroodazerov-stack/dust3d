@@ -83,6 +83,8 @@ void SceneOpenGLProgram::activeAndBindTexture(int location, QOpenGLTexture* text
 void SceneOpenGLProgram::updateTextureImage(std::unique_ptr<QImage> image)
 {
     QMutexLocker lock(&m_imageMutex);
+    if (!m_textureImage && !image)
+        return;
     m_textureImage = std::move(image);
     m_imageIsDirty = true;
 }
@@ -90,6 +92,8 @@ void SceneOpenGLProgram::updateTextureImage(std::unique_ptr<QImage> image)
 void SceneOpenGLProgram::updateNormalMapImage(std::unique_ptr<QImage> image)
 {
     QMutexLocker lock(&m_imageMutex);
+    if (!m_normalMapImage && !image)
+        return;
     m_normalMapImage = std::move(image);
     m_imageIsDirty = true;
 }
@@ -100,6 +104,11 @@ void SceneOpenGLProgram::updateMetalnessRoughnessAmbientOcclusionMapImage(std::u
     bool hasAmbientOcclusionMap)
 {
     QMutexLocker lock(&m_imageMutex);
+    if (!m_metalnessRoughnessAmbientOcclusionMapImage && !image
+        && m_hasMetalnessMap == hasMetalnessMap
+        && m_hasRoughnessMap == hasRoughnessMap
+        && m_hasAmbientOcclusionMap == hasAmbientOcclusionMap)
+        return;
     m_metalnessRoughnessAmbientOcclusionMapImage = std::move(image);
     m_hasMetalnessMap = hasMetalnessMap;
     m_hasRoughnessMap = hasRoughnessMap;

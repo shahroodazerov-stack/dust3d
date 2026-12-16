@@ -4,6 +4,7 @@
 #include "model_mesh.h"
 #include "scene_widget.h"
 #include "theme.h"
+#include <QDebug>
 #include <QFile>
 #include <QMetaObject>
 #include <QPointer>
@@ -13,6 +14,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <dust3d/base/snapshot.h>
 #include <dust3d/base/snapshot_xml.h>
 #include <dust3d/rig/rig_generator.h>
@@ -57,6 +59,22 @@ private:
 
 }
 
+// Rendering only needs the triangle vertex array; copying the mesh through the
+// full ModelMesh copy constructor (vertices, faces, UVs, textures) every animation
+// frame allocates far more than needed, which matters on phones.
+static ModelMesh* cloneMeshForRendering(const ModelMesh& source)
+{
+    const int vertexCount = source.triangleVertexCount();
+    ModelOpenGLVertex* vertices = nullptr;
+    if (vertexCount > 0) {
+        vertices = new ModelOpenGLVertex[vertexCount];
+        std::memcpy(vertices, source.triangleVertices(), vertexCount * sizeof(ModelOpenGLVertex));
+    }
+    ModelMesh* mesh = new ModelMesh(vertices, vertexCount);
+    mesh->setSkeletonVertexCount(source.skeletonVertexCount());
+    return mesh;
+}
+
 PreviewOverlayController::PreviewOverlayController(SceneWidget* modelWidget, const QString& previewResourcePath, int previewIndex, QObject* parent)
     : QObject(parent)
     , m_modelWidget(modelWidget)
@@ -95,6 +113,9 @@ void PreviewOverlayController::generateAnimationSet(const QString& animationType
     m_previewAnimationWorker->setHideBones(true);
     m_previewAnimationWorker->setHideParts(false);
     m_previewAnimationWorker->setSoundEnabled(false);
+    // The welcome card is small and four models animate at once; 12 fps keeps
+    // the precomputed frame meshes from eating hundreds of megabytes of RAM.
+    m_previewAnimationWorker->setMaxFrameRate(12.0f);
 
     QThread* thread = new QThread;
     m_backgroundTasks.add(thread);
@@ -178,7 +199,7 @@ void PreviewOverlayController::displayPreviewFrame()
         return;
 
     const ModelMesh& frameSource = (*frames)[m_previewCurrentFrame % frames->size()];
-    ModelMesh* mesh = new ModelMesh(frameSource);
+    ModelMesh* mesh = cloneMeshForRendering(frameSource);
     translateMesh(*mesh, m_posX, m_posZ);
     m_modelWidget->updatePreviewMesh(m_previewIndex, mesh);
     m_modelWidget->updateWireframeMesh(nullptr);

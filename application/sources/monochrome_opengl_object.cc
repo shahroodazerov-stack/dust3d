@@ -37,11 +37,14 @@ void MonochromeOpenGLObject::copyMeshToOpenGL()
     m_meshLineVertexCount = 0;
     if (mesh) {
         QOpenGLVertexArrayObject::Binder binder(&m_vertexArrayObject);
-        if (m_buffer.isCreated())
-            m_buffer.destroy();
-        m_buffer.create();
+        if (!m_buffer.isCreated())
+            m_buffer.create();
         m_buffer.bind();
-        m_buffer.allocate(mesh->lineVertices(), mesh->lineVertexCount() * sizeof(MonochromeOpenGLVertex));
+        const int byteSize = mesh->lineVertexCount() * static_cast<int>(sizeof(MonochromeOpenGLVertex));
+        if (m_buffer.size() != byteSize)
+            m_buffer.allocate(mesh->lineVertices(), byteSize);
+        else
+            m_buffer.write(0, mesh->lineVertices(), byteSize);
         m_meshLineVertexCount = mesh->lineVertexCount();
         QOpenGLFunctions* f = QOpenGLContext::currentContext()->functions();
         f->glEnableVertexAttribArray(0);

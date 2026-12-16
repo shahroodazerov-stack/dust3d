@@ -42,8 +42,21 @@ SceneWidget::SceneWidget(QWidget* parent)
     : QOpenGLWidget(parent)
 {
     QSurfaceFormat fmt = format();
+#if defined(Q_OS_ANDROID)
+    // Multisampled QOpenGLWidget FBOs are not resolved correctly by some
+    // Android GLES drivers/emulators; render single-sampled there.
+    fmt.setSamples(0);
+#else
     fmt.setSamples(4);
+#endif
     setFormat(fmt);
+
+#if defined(Q_OS_ANDROID)
+    // The welcome preview sits inside a styled, translucent overlay; draw the
+    // OpenGL texture above the backing store so the card background cannot
+    // cover it (same setup as ModelWidget).
+    setAttribute(Qt::WA_AlwaysStackOnTop);
+#endif
 
     setContextMenuPolicy(Qt::CustomContextMenu);
 
