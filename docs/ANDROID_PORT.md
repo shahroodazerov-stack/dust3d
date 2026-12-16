@@ -1,10 +1,11 @@
 # Dust3D Android Port — Engineering Design
 
 Status: **implementation complete; cross-build, APK packaging, static APK
-verification, shader validation and parity gates pass; core flows verified on
-an x86_64 Android 11 (API 30) emulator with SwiftShader GLES 3.0; real arm64
-device smoke (G8) and desktop CI (G7) pending** (see
-`docs/FACTORY_STATUS.md`). This document describes how the desktop Qt 6
+verification, shader validation and parity gates pass; all feature areas
+(rendering, canvas, all rig templates, bone assignment/skinning, animation
+playback, paint/UV, FBX+WAV folder export, SAF/storage) verified on an x86_64
+Android 11 (API 30) emulator with SwiftShader GLES 3.0; real arm64 device smoke
+(G8) and desktop CI (G7) pending** (see `docs/FACTORY_STATUS.md`). This document describes how the desktop Qt 6
 application runs on Android with full feature parity, and how to test it.
 
 ## 1. Goal and constraints
@@ -152,6 +153,18 @@ on any GLES context.
   closes the menu/combo popup on the press, so Back does not bubble up to Qt's
   unhandled-Back window close path. With no popup open, Back still reaches
   `DocumentWindow::closeEvent` (unsaved-changes prompt or quit).
+- **Touch popups and component properties (Android)**: nested `QMenu` submenus
+  and `QMenu` popups containing a `QWidgetAction` did not accept touch taps on
+  the emulator (the property popup rendered blank). On Android the component
+  property editor (Parts dock sliders button / part context menu) now opens in
+  a scrollable `QDialog`, and `View > Texture Size` / `View > Painted Shading`
+  are flattened into the View menu as direct actions. Desktop keeps the
+  original popup and submenus.
+- **Compact phone dock layout (Android)**: below 600 dp, Parts/Bones/Animations
+  docks use a 200 dp minimum width, the Bones tree indentation and preview
+  heights (104 dp each) shrink so the Skinned preview fits, and the Animations
+  dock uses a 110 dp preview, 64 dp clip list, wrapped checkbox/sound rows and
+  a flick-scrollable parameter area.
 
 ### 4.4 Shader validation
 
@@ -204,11 +217,15 @@ they do not steal touches.
   narrower than 600 dp (phone portrait) the right-side Parts/Bones/Animations
   docks start hidden so the 3D canvas gets the full width; they are reopened
   from the `Window` menu and can be closed again with the dock close button.
-  The turnaround shortcut overlay is clamped to the window width so it fits
-  narrow screens. Verified on the 360x640 dp emulator: docks start hidden,
-  `Window > Bones` opens the dock beside a rendering 3D canvas, and the
-  turnaround overlay fits the screen. Comfort of the desktop-sized side panels
-  on larger content is still a device UX review item.
+  On compact phones the docks use a 200 dp minimum width, the Bones dock
+  shrinks the tree (8 dp indentation) and both previews to 104 dp, and the
+  Animations dock shrinks the preview to 110 dp, caps the clip list at 64 dp,
+  wraps the preview/sound checkboxes into a grid and makes the parameter area
+  flick-scrollable. The turnaround shortcut overlay is clamped to the window
+  width so it fits narrow screens. Verified on the 360x640 dp emulator: docks
+  start hidden, all three open by touch beside a rendering canvas, the
+  Skinned preview and animation controls are reachable, and the Parts property
+  dialog scrolls. Larger-content dock comfort is still a device UX review item.
 - Text input uses the Android soft keyboard (`adjustResize`); verify import
   dialogs and numeric fields on a device.
 
@@ -264,11 +281,16 @@ Verified on the x86_64 API 30 emulator (Downloads provider, `/sdcard/Download`):
       chunks logged by `glb_file.cc`), FBX wrote `Untitled.fbx` (104,482 B).
 - [x] Front and side turnaround images picked via SAF into the editor and
       applied with `Use Image`.
+- [x] Export FBX and WAVs: SAF tree picker created `Downloads/Dust3D` and the
+      export wrote `Untitled.fbx` (186,645 B, binary FBX 7400 with Geometry,
+      Model, Deformer, AnimationStack/Curve, Pose, Material, Texture) plus 8
+      per-surface `Untitled_attack_*.wav` files (1.2 s mono 44.1 kHz 16-bit,
+      105,884 B each, non-silent).
 
 Still device-only checks:
 
-- Export `.obj` -> folder with `.mtl` + texture; GLB+WAV / FBX+WAV folder
-  picker export (uses the tree-URI bridge).
+- Export OBJ+MTL with texture files and large export runs; GLB+WAV and
+  FBX+WAV folder export are verified on the emulator.
 - Large files (>50 MB) streaming and cancellation behavior.
 - Persistable `content://` grant survival across process restart and
   third-party providers (Drive) whose URIs use non-suffix document IDs.
@@ -373,12 +395,41 @@ SwiftShader software GPU), then a real-device pass:
 - [x] Unsaved-changes prompt on Back uses the in-window overlay; Yes/No taps
       work; Back dismisses an open popup menu instead of closing the app.
 - [x] Immersive fullscreen (no status/navigation bars), 360x640 dp portrait.
+- [x] Rig templates: every Bones Template choice (None, Biped, Bird, Fish,
+      Insect, Quadruped, Snake, Spider) generated its skeleton mesh
+      (`Rig skeleton mesh generated successfully`) and rendered the template
+      preview; None clears it.
+- [x] Bone assignment/skinning: with the Quadruped rig, Edit > Select All +
+      Assign bound 5 edges to `Spine` (4392 combined vertices), range-select
+      3 edges + Assign bound them to `Head` (6120 combined vertices); saved
+      `.ds3` edges carry `boneName="Spine"`/`"Head"`; reload restored the
+      bone tree (`Spine (2)`, `Head (3)`) and the Skinned preview rendered the
+      skinned mesh.
+- [x] Animation: Animations dock add clip (`QuadrupedAttack`, saved as
+      `attack` 1.20 s / 40 frames), duplicate (`attack_copy`) and delete;
+      preview generated 40 frames and rendered; play/pause toggled; timeline
+      loop wrapped (thumb 394→456→510→558→606→394 px) and drag scrub changed
+      the displayed frame (thumb 394→518 px, preview diff).
+- [x] FBX+WAV export: §6.1 entry — non-empty binary FBX and 8 non-silent WAVs
+      in `Downloads/Dust3D`, headers and chunks validated.
+- [x] Paint/UV workflow: flattened View menu touch selected Texture Size
+      1024 x 1024 and Painted Shading Medium; Parts property dialog changed
+      Part Role Model→Paint, enabled Round ends and set Soft Edge 0.59; saved
+      `.ds3` holds `textureSize="1024"`, `textureShading="0.700000"`,
+      `target="Paint"`, `rounded="true"`, `paintSoftness="0.590000"`; UV
+      mapping regeneration was logged; after force-stop/relaunch and opening
+      the recent file, the property dialog showed Part Role Paint, Round ends
+      checked and Soft Edge 0.59 with texture settings restored.
+- [x] Touch layout fixes: compact 200 dp Parts/Bones/Animations docks show
+      their full controls, the Parts property editor opens as a scrollable
+      dialog, and View texture settings respond to touch.
 
-Not covered by the emulator pass (stay in the real-device checklist): two-finger
-pan/pinch/twist, long-press context menus, rig templates other than Quadruped /
-bone assignment / skinning edits, animation playback, paint/UV editing
-workflows, FBX+WAV directory export, audio playback, soft keyboard input,
-rotation/background lifecycle, Android 13+ Back path and large-model memory.
+Still not covered by the emulator pass (stay in the real-device checklist):
+two-finger pan/pinch/twist, long-press context menus and nested context
+submenus, two-finger gestures in the animation preview, audio playback, soft
+keyboard input, the single-clip Export WAV button, rotation/background
+lifecycle, Android 13+ Back path, third-party SAF providers and large-model
+memory.
 
 ### Real-device smoke checklist
 
@@ -416,12 +467,12 @@ rotation/background lifecycle, Android 13+ Back path and large-model memory.
 | --- | --- | --- |
 | Real arm64 device not available | Vendor GPU drivers, multi-touch, audio and Android 13+ Back path are untested on hardware; emulator used SwiftShader GLES 3.0 | Emulator smoke passed (see §9); real-device checklist rows stay "Device check required" until run on arm64 hardware |
 | MSAA QOpenGLWidget FBOs | Multisampled FBO resolve produced an empty texture on GLES (emulator SwiftShader), hiding all QOpenGLWidget content | `samples=0` on Android in `SceneWidget`, `ModelWidget`, `WorldWidget`; verified on emulator. Revisit on device if MSAA quality is needed |
-| Qt Android dialog windows | Separate dialog windows (`QMessageBox`) did not receive touch taps on the emulator; popups swallowed Back | In-window `MessageBox` overlay + `AndroidBackKeyFilter` for popup dismissal; verified on emulator |
+| Qt Android dialog windows and popups | Separate `QMessageBox` windows did not receive touches; nested `QMenu` submenus and `QMenu` popups with embedded widgets ignored touch taps / rendered blank on the emulator | In-window `MessageBox` overlay + `AndroidBackKeyFilter`; scrollable `QDialog` for component properties; flat View texture actions on Android. Nested `Window > Dialogs` and long-press context submenus remain device checks |
 | ES 3.0 lacks geometry shader | Wireframe uses thin lines instead of desktop thick lines | `monochrome_es.*` line path; acceptable parity, revisit with instanced quads if needed (gles-renderer) |
 | Qt 6.7 Android target is arm64-v8a only | No 32-bit ARM or x86_64 emulator APK in this build | Add ABIs by installing matching Qt kits; document as packaging option (android-build) |
 | Qt 6.7 content-URI edge cases (Download provider numeric IDs, suffix missing)` | Export/open filename handling | `AndroidPlatformBridge::displayName/completeBaseName`, device checks (android-platform) |
 | 4 KB page alignment (Android 15) | NDK r26 and the Qt 6.7.3 prebuilt libs use 4 KB `PT_LOAD` alignment; Android 15 16 KB-page devices may warn/reject libs | verify_apk.py reports alignment as WARN; adding `-Wl,-z,max-page-size=16384` fixes our lib, full support needs Qt libs built for 16 KB (android-build) |
 | Host Qt built for RHEL8 needs glib | qmake/androiddeployqt fail on minimal containers | sysroot libs documented and wired in `env.sh` (android-build) |
-| Phone portrait layout | The desktop right dock (~350 dp) leaves too little room for the canvas on a 360–430 dp phone | Docks start hidden below 600 dp (reopen via `Window` menu); overlay width clamped; full dock ergonomics on narrow phones remain a G8 UX check | input / lead |
+| Phone portrait layout | The desktop right dock (~350 dp) leaves too little room for the canvas on a 360–430 dp phone | Docks start hidden below 600 dp and open at 200 dp with compact previews/wrapped rows on phones; overlay width clamped; narrow-phone workflows verified on emulator, tablet/landscape and slider ergonomics remain G8 UX checks | input / lead |
 | Multi-window/desktop-only drag & drop | Android has no desktop drag & drop | File flows use pickers; drag & drop remains for DeX/ChromeOS pointer setups |
 | CLI batch mode (`-o`, `-paste-xml`, `-list-rigs`) | No launcher arguments on Android | Feature is desktop automation; files still open via picker. Not exposed in UI |
