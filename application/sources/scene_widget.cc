@@ -1,9 +1,9 @@
 #include "scene_widget.h"
 #include "scene_ground_opengl_program.h"
-#include "touch_gesture_helper.h"
 #include "scene_opengl_program.h"
 #include "scene_outline_opengl_program.h"
 #include "theme.h"
+#include "touch_gesture_helper.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -24,6 +24,11 @@
 #include <cmath>
 #include <random>
 #include <unordered_map>
+
+// GLES2 headers used by QOpenGLFunctions do not define the sized depth format.
+#ifndef GL_DEPTH_COMPONENT24
+#define GL_DEPTH_COMPONENT24 0x81A6
+#endif
 
 float SceneWidget::m_minZoomRatio = 5.0;
 float SceneWidget::m_maxZoomRatio = 80.0;
@@ -1362,7 +1367,8 @@ void SceneWidget::initializeShadowFBO()
     // Create depth texture
     f->glGenTextures(1, &m_shadowDepthTexture);
     f->glBindTexture(GL_TEXTURE_2D, m_shadowDepthTexture);
-    f->glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT,
+    // Sized internal format: required by OpenGL ES 3.0 and valid on desktop core too.
+    f->glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24,
         m_shadowMapSize, m_shadowMapSize, 0,
         GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
     f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -1501,8 +1507,9 @@ void SceneWidget::paintGL()
     f->glDisable(GL_CULL_FACE);
     drawGround();
 
-    // Inverted-hull outline pass (renders back faces, slightly expanded)
-    if (isCoreProfile)
+    // Inverted-hull outline pass (renders back faces, slightly expanded). The ES
+    // shader set has its own outline program (no geometry shader needed).
+    if (isCoreProfile || (QOpenGLContext::currentContext() && QOpenGLContext::currentContext()->isOpenGLES()))
         drawOutline();
 
     if (m_isWireframeVisible)

@@ -34,10 +34,10 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Save As | `File > Save As...` | `AndroidPlatformBridge::saveFile` → SAF create-document picker, then stream write | platform | Implemented / Device check required | G2, G8 |
 | Save All | `File > Save All` saves modified windows | Same; each window writes its own path/URI | platform | Implemented / Device check required | G2, G8 |
 | Recent files | File menu list of recent `.ds3` paths, clear entries | Stored via `QSettings`; entries are local paths or persisted SAF URIs; `displayName` shown; clear action unchanged | platform | Implemented / Device check required | G2, G8 |
-| Unsaved-changes guard | Prompt on close/new/open/quit if modified | Same `QMessageBox::question`; Back key routes through window-close handling (activity `enableOnBackInvokedCallback=false`) | package / platform | Implemented / Device check required | G2, G8 |
+| Unsaved-changes guard | Prompt on close/new/open/quit if modified | Same `QMessageBox::question`; Back routes through Qt window-close handling on all versions (KeyEvent on ≤12, `onBackPressed` re-dispatch on 13+, `enableOnBackInvokedCallback=false`) | package / platform | Implemented / Device check required | G2, G8 |
 | Reopen after app restart | Recent file paths/`content://` URIs remain usable | `requestPersistableWriteAccess` calls `takePersistableUriPermission` for picked URIs | platform | Device check required | G8 |
 | Drag & drop `.ds3`/image files | Drop on window opens/imports/turnaround | Not available for touch; pointer/DeX drag-and-drop still handled by existing code (`setAcceptDrops(true)`) | platform | N/A (touch) / Implemented (pointer) | G2, G8 |
-| Quit | `File > Quit` (Ctrl+Q) with async work shutdown | Menu action; Back exits activity through Qt's close path; background workers are cancelled on last-window close | platform / package | Implemented | G2, G8 |
+| Quit | `File > Quit` (Ctrl+Q) with async work shutdown | Menu action; unaccepted Back closes the window through Qt's close path with the unsaved-changes prompt; background workers are cancelled on last-window close | platform / package | Implemented / Device check required | G2, G8 |
 
 ## 2. Export and output
 
@@ -149,7 +149,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 
 | Feature | Desktop behavior | Android mechanism | Owner | Status | Verification |
 | --- | --- | --- | --- | --- | --- |
-| Docks (Parts/Bones/Animations) | `Window` menu toggles, dockable panels | QDockWidget tabs/float work on Android; menu toggles unchanged | platform | Implemented / Device check required | G2, G8 |
+| Docks (Parts/Bones/Animations) | `Window` menu toggles, dockable panels | QDockWidget tabs on Android; start hidden on phone-width screens (<600 dp) and reopen from `Window` menu; close button hides again | platform / lead | Implemented / Device check required | G2, G8 |
 | Dialogs menu | Lists open non-modal dialogs | Same | platform | Implemented | G2, G8 |
 | Debug log dialog | `Window > Debug` opens `LogBrowserDialog`, log file in home dir | Log path under standard/home dir on Android; SAF save; content-aware read | platform | Implemented / Device check required | G2, G8 |
 | Replay Steps window | `Window > Replay Steps` re-executes workflow steps | Same widgets; functions CPU-side | platform | Implemented | G2, G8 |
@@ -167,7 +167,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Soft keyboard for text fields | Hardware keyboard | Android IME with `adjustResize|stateHidden`; numeric spin boxes | package / platform | Device check required | G8 |
 | Immersive fullscreen | Desktop window frame | Sticky immersive bars hidden/revealed by edge swipe | package | Implemented / Device check required | G2, G8 |
 | Screen stays on during long jobs | Desktop always on | `FLAG_KEEP_SCREEN_ON` in `Dust3DActivity` | package | Implemented / Device check required | G2, G8 |
-| Back button | N/A (Esc closes overlays) | `enableOnBackInvokedCallback=false`; Qt delivers Back to window-close/unsaved prompt | package | Implemented / Device check required | G2, G8 |
+| Back button | N/A (Esc closes overlays) | `enableOnBackInvokedCallback=false`; `Dust3DActivity.onBackPressed` re-dispatches KEYCODE_BACK to Qt on Android 13+; unaccepted Back reaches `handleCloseEvent` → unsaved prompt | package / lead | Implemented / Device check required | G2, G8 |
 | Rotation | Desktop resizable window | `configChanges` prevents recreate; Qt resizes widgets; layouts adapt | package | Device check required | G8 |
 | App icon, splash, dark theme | Desktop icon/window theme | Adaptive/legacy/round/monochrome icons, splash drawable, dark Material theme matching `theme.cc` | package | Implemented | G2, G4 |
 | App label & version | Dust3D 1.1.7 | Manifest label `@string/app_name` = Dust3D; versionName 1.1.7, versionCode 10107 | package / build | Implemented | G4 |
@@ -176,7 +176,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Large memory models | Desktop RAM | `android:largeHeap="true"`; no leak regressions | package | Device check required | G8 |
 | Multi-touch gestures | Mouse + wheel + modifiers | `TouchGestureHelper` (tap, double tap, long press, drag, two-finger pan/pinch/twist) | input | Implemented / Device check required | G2, G8 |
 | Mouse / hardware keyboard | Full desktop input | Still works where pointer/keyboard attached (DeX, tablets, emulators) | input | Device check required | G8 |
-| Phone/tablet layout ergonomics | Desktop window sizes | Resizable widgets/docks; phone-specific layout polish tracked as UX check, no feature removed | input / lead | Device check required | G8 |
+| Phone/tablet layout ergonomics | Desktop window sizes | Resizable widgets; right docks auto-hidden below 600 dp; turnaround overlay clamped to window width; no feature removed | input / lead | Implemented / Device check required | G2, G8 |
 
 ## 10. Android platform gaps and honest trade-offs
 

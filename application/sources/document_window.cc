@@ -43,6 +43,7 @@
 #include <QFormLayout>
 #include <QGraphicsOpacityEffect>
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -54,6 +55,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QScreen>
 #include <QScrollArea>
 #include <QTabBar>
 #include <QTabWidget>
@@ -305,7 +307,7 @@ DocumentWindow::DocumentWindow()
         if (nullptr == m_turnaroundShortcutsOverlay)
             return;
         const QSize size = this->size();
-        const int width = qBound(420, int(size.width() * 0.42), qMin(560, size.width() - 80));
+        const int width = qMin(qBound(420, int(size.width() * 0.42), 560), qMax(240, size.width() - 32));
         m_turnaroundShortcutsOverlay->setFixedWidth(width);
         m_turnaroundShortcutsOverlay->setMinimumHeight(340);
         m_turnaroundShortcutsOverlay->adjustSize();
@@ -336,6 +338,14 @@ DocumentWindow::DocumentWindow()
 
     m_canvasGraphicsWidget->setModelWidget(m_modelRenderWidget);
     containerWidget->setModelWidget(m_modelRenderWidget);
+
+    // On phone-width screens the right dock leaves too little room for the
+    // 3D canvas, so it starts hidden and stays reachable from the Window menu.
+    bool compactPhoneLayout = false;
+#if defined(Q_OS_ANDROID)
+    if (QScreen* screen = QGuiApplication::primaryScreen())
+        compactPhoneLayout = screen->availableGeometry().width() < 600;
+#endif
 
     setTabPosition(Qt::RightDockWidgetArea, QTabWidget::East);
 
@@ -794,7 +804,7 @@ DocumentWindow::DocumentWindow()
 
     m_partListDockerVisibleSwitchConnection = connect(m_document, &Document::skeletonChanged, [=]() {
         if (m_canvasGraphicsWidget->hasItems()) {
-            if (partsDocker->isHidden())
+            if (!compactPhoneLayout && partsDocker->isHidden())
                 partsDocker->show();
             disconnect(m_partListDockerVisibleSwitchConnection);
         }
@@ -942,6 +952,12 @@ DocumentWindow::DocumentWindow()
             canvasGraphicsWidget->setFocus();
     });
     timer->start();
+
+    if (compactPhoneLayout) {
+        partsDocker->hide();
+        m_bonesDocker->hide();
+        m_animationsDocker->hide();
+    }
 }
 
 void DocumentWindow::updateInprogressIndicator()
@@ -992,7 +1008,7 @@ void DocumentWindow::updateTurnaroundShortcutsOverlay()
 
     const QSize size = this->size();
     if (!size.isEmpty()) {
-        m_turnaroundShortcutsOverlay->setFixedWidth(480);
+        m_turnaroundShortcutsOverlay->setFixedWidth(qMin(480, qMax(240, size.width() - 32)));
         m_turnaroundShortcutsOverlay->setMinimumHeight(340);
         m_turnaroundShortcutsOverlay->adjustSize();
         const int x = qMax(0, (size.width() - m_turnaroundShortcutsOverlay->width()) / 2);

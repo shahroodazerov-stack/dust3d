@@ -1,7 +1,9 @@
 # Dust3D Android Port — Engineering Design
 
-Status: **implementation complete in tree, build/device verification pending**
-(see `docs/FACTORY_STATUS.md`). This document describes how the desktop Qt 6
+Status: **implementation complete; cross-build, APK packaging, static APK
+verification, shader validation and parity gates pass; device smoke (G8) and
+desktop CI (G7) pending** (see `docs/FACTORY_STATUS.md`). This document
+describes how the desktop Qt 6
 application runs on Android with full feature parity, and how to test it.
 
 ## 1. Goal and constraints
@@ -23,7 +25,7 @@ application runs on Android with full feature parity, and how to test it.
 | Component | Version | Sandbox path |
 | --- | --- | --- |
 | JDK | Temurin 17 | `/tmp/toolchain/jdk17` |
-| Android SDK | cmdline-tools + platform android-35, build-tools 35.0.0 | `/tmp/toolchain/sdk` |
+| Android SDK | cmdline-tools + platform android-34 (compile/target SDK; android-35 can stay installed because `build_apk.sh` pins `--android-platform android-34`), build-tools 35.0.0 | `/tmp/toolchain/sdk` |
 | Android NDK | r26b (`26.1.10909125`) | `/tmp/toolchain/sdk/ndk/26.1.10909125` |
 | Qt for Android | 6.7.3 `android_arm64_v8a` (+ `qtmultimedia`, `qtsvg`) | `/tmp/QtAndroid/6.7.3/android_arm64_v8a` |
 | Host Qt tools | 6.7.3 `linux_gcc_64` (`qmake6`, `moc`, `rcc`, `androiddeployqt`) | `/tmp/QtHost/6.7.3/gcc_64` |
@@ -118,11 +120,11 @@ on any GLES context.
 ### 4.4 Shader validation
 
 Every `application/shaders/*_es.{vert,frag}` must compile as GLSL ES 3.00 with
-`glslangValidator` (Khronos). The validator is not installed in the base
-sandbox; fetch a release binary or use any local GLSL validator. The parity
-script checks presence, `#version 300 es`, program references and qrc
-registration; syntax validation is a separate gate (G6) recorded in the status
-board.
+`glslangValidator` (Khronos). Gate G6 passed: all 14 ES shaders compile with a
+local Khronos `glslangValidator` binary (not committed; fetch any release or
+use a system validator to reproduce). The parity script checks presence,
+`#version 300 es`, program references and qrc registration; syntax validation
+is the separate G6 gate recorded in the status board.
 
 ## 5. Input: touch gesture layer
 
@@ -162,10 +164,14 @@ they do not steal touches.
 
 ### 5.3 Touch ergonomics and open device checks
 
-- Menus and dock widgets remain standard Qt Widgets; on small screens the
-  window is resizable and scroll areas handle lists. Whether the desktop-sized
-  side panels are comfortable on a phone is a UX review item, not a removed
-  feature (`docs/FEATURE_PARITY.md` marks "Phone layout" as device check).
+- Menus and dock widgets remain standard Qt Widgets. On Android screens
+  narrower than 600 dp (phone portrait) the right-side Parts/Bones/Animations
+  docks start hidden so the 3D canvas gets the full width; they are reopened
+  from the `Window` menu and can be closed again with the dock close button.
+  The turnaround shortcut overlay is clamped to the window width so it fits
+  narrow screens. Comfort of the desktop-sized side panels on a phone is still
+  a device UX review item, not a removed feature (`docs/FEATURE_PARITY.md`
+  marks "Phone layout" as device check).
 - Text input uses the Android soft keyboard (`adjustResize`); verify import
   dialogs and numeric fields on a device.
 
@@ -233,9 +239,14 @@ intents.
   exports can take minutes).
 - `configChanges` includes orientation/screenSize/density/etc., so rotation
   resizes the Qt widgets instead of recreating the activity.
-- `enableOnBackInvokedCallback="false"` keeps the legacy Back key path: Qt
-  delivers `Qt::Key_Back`/window close handling and the unsaved-changes prompt
-  still appears; the activity is not force-finished by Java code.
+- `enableOnBackInvokedCallback="false"` plus a `Dust3DActivity.onBackPressed()`
+  override keep one Back path on every Android version: on Android ≤12 the
+  system delivers `KEYCODE_BACK` key events to Qt; on Android 13+ (opt-out)
+  the framework calls `onBackPressed()`, which re-dispatches the same Down/Up
+  key pair through `QtActivity`'s key handling. `QtInputDelegate` turns Back
+  into `Qt::Key_Back`; if no widget accepts it, `QGuiApplication` calls
+  `handleCloseEvent(window)` and `DocumentWindow::closeEvent` runs the
+  unsaved-changes prompt.
 - `android:largeHeap="true"` and `hardwareAccelerated="true"`;
   `screenOrientation="fullSensor"`.
 - No permissions requested (no camera, microphone, storage, internet,
@@ -296,7 +307,11 @@ four layers, then a device pass:
 - [ ] Export OBJ (`.obj` + `.mtl`), GLB, FBX, GLB+WAVs, FBX+WAVs to a SAF
       folder; reopen exported files.
 - [ ] Import Document, Save, Save As, recent files, unsaved-changes prompt on
-      Back; process survives rotation and background/foreground.
+      Back (test both Android ≤12 and Android 13+ paths); process survives
+      rotation and background/foreground.
+- [ ] Phone portrait first launch: right-side docks start hidden, canvas fills
+      the width; `Window > Parts/Bones/Animations` reopens a dock and its close
+      button hides it again; turnaround overlay fits the screen.
 - [ ] No storage/camera/mic permission prompts; picker uses Android's
       DocumentsUI.
 - [ ] Large-model memory test (largeHeap; no OOM); export progress UI usable.
@@ -313,5 +328,6 @@ four layers, then a device pass:
 | Qt 6.7 content-URI edge cases (Download provider numeric IDs, suffix missing)` | Export/open filename handling | `AndroidPlatformBridge::displayName/completeBaseName`, device checks (android-platform) |
 | 4 KB page alignment (Android 15) | NDK r26 and the Qt 6.7.3 prebuilt libs use 4 KB `PT_LOAD` alignment; Android 15 16 KB-page devices may warn/reject libs | verify_apk.py reports alignment as WARN; adding `-Wl,-z,max-page-size=16384` fixes our lib, full support needs Qt libs built for 16 KB (android-build) |
 | Host Qt built for RHEL8 needs glib | qmake/androiddeployqt fail on minimal containers | sysroot libs documented and wired in `env.sh` (android-build) |
+| Phone portrait layout | The desktop right dock (~350 dp) leaves too little room for the canvas on a 360–430 dp phone | Docks start hidden below 600 dp (reopen via `Window` menu); overlay width clamped; full dock ergonomics on narrow phones remain a G8 UX check | input / lead |
 | Multi-window/desktop-only drag & drop | Android has no desktop drag & drop | File flows use pickers; drag & drop remains for DeX/ChromeOS pointer setups |
 | CLI batch mode (`-o`, `-paste-xml`, `-list-rigs`) | No launcher arguments on Android | Feature is desktop automation; files still open via picker. Not exposed in UI |

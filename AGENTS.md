@@ -45,8 +45,9 @@ engineering design is [docs/ANDROID_PORT.md](docs/ANDROID_PORT.md). Live state i
   engine) and provides content-aware read/write/copy/image helpers plus
   app-private staging directories. No storage permissions are declared.
 - **Lifecycle/packaging**: `Dust3DActivity` sets the dark theme, sticky immersive
-  fullscreen, and `FLAG_KEEP_SCREEN_ON`; Qt receives the Back key and keeps its
-  unsaved-changes prompt. Icons, splash, and styles are generated into
+  fullscreen, and `FLAG_KEEP_SCREEN_ON`; Qt receives the Back key (including
+  via `onBackPressed` re-dispatch on Android 13+) and keeps its unsaved-changes
+  prompt. Right-side docks start hidden on <600 dp screens. Icons, splash, and styles are generated into
   `application/android/res/`.
 
 ## Toolchain and environment

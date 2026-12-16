@@ -4,6 +4,7 @@ package org.dust3d.app;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -35,6 +36,22 @@ public class Dust3DActivity extends QtActivity {
     public void onResume() {
         super.onResume();
         applyImmersiveMode();
+    }
+
+    /**
+     * On Android 13+ the opt-out back path calls onBackPressed() directly instead of
+     * delivering KEYCODE_BACK key events. Re-dispatch Back as a key pair through Qt's
+     * key handling so Qt turns an unhandled Back into a window close request (which
+     * runs the unsaved-changes prompt) exactly like on older Android versions.
+     */
+    @Override
+    public void onBackPressed() {
+        KeyEvent down = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK);
+        KeyEvent up = new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK);
+        if (super.onKeyDown(KeyEvent.KEYCODE_BACK, down))
+            super.onKeyUp(KeyEvent.KEYCODE_BACK, up);
+        else
+            super.onBackPressed();
     }
 
     @Override

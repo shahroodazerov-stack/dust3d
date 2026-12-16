@@ -10,6 +10,11 @@
 #include <QVector2D>
 #include <cmath>
 
+// GLES2 headers used by QOpenGLFunctions do not define the sized depth format.
+#ifndef GL_DEPTH_COMPONENT24
+#define GL_DEPTH_COMPONENT24 0x81A6
+#endif
+
 float WorldWidget::m_minZoomRatio = 5.0;
 float WorldWidget::m_maxZoomRatio = 80.0;
 
@@ -285,7 +290,8 @@ void WorldWidget::initializeShadowFBO()
     // Create depth texture
     f->glGenTextures(1, &m_shadowDepthTexture);
     f->glBindTexture(GL_TEXTURE_2D, m_shadowDepthTexture);
-    f->glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT,
+    // Sized internal format: required by OpenGL ES 3.0 and valid on desktop core too.
+    f->glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24,
         m_shadowMapSize, m_shadowMapSize, 0,
         GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
     f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
