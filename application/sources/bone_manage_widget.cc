@@ -9,6 +9,7 @@
 #include <QDebug>
 #include <QEvent>
 #include <QFile>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QItemSelectionModel>
@@ -22,6 +23,7 @@
 #include <QProgressBar>
 #include <QProxyStyle>
 #include <QPushButton>
+#include <QScreen>
 #include <QShortcut>
 #include <QStandardItem>
 #include <QStandardItemModel>
@@ -203,6 +205,20 @@ BoneManageWidget::BoneManageWidget(Document* document, QWidget* parent)
     mainLayout->addWidget(m_rigSkinningGroupBox);
 
     mainLayout->addStretch();
+
+#if defined(Q_OS_ANDROID)
+    if (QScreen* screen = QGuiApplication::primaryScreen()) {
+        if (screen->availableGeometry().width() < 600) {
+            // Fit the bone tree and both previews on a phone screen without clipping
+            // the Skinned preview below the window.
+            m_boneTreeView->setMinimumHeight(96);
+            m_boneTreeView->setIndentation(8);
+            m_rigTemplateModelWidget->setMinimumHeight(104);
+            m_rigSkinningModelWidget->setMinimumHeight(104);
+            m_assignButton->setText(tr("Assign Selected Edges"));
+        }
+    }
+#endif
 
     setLayout(mainLayout);
 

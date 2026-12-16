@@ -347,6 +347,11 @@ DocumentWindow::DocumentWindow()
     if (QScreen* screen = QGuiApplication::primaryScreen())
         compactPhoneLayout = screen->availableGeometry().width() < 600;
 #endif
+    if (compactPhoneLayout) {
+        // Keep a usable width for the right-side panels on phone screens; the
+        // canvas keeps its tools and a narrow viewport beside the open dock.
+        containerWidget->setMinimumSize(100, 200);
+    }
 
     setTabPosition(Qt::RightDockWidgetArea, QTabWidget::East);
 
@@ -368,6 +373,12 @@ DocumentWindow::DocumentWindow()
     m_animationManageWidget = new AnimationManageWidget(m_document);
     m_animationsDocker->setWidget(m_animationManageWidget);
     addDockWidget(Qt::RightDockWidgetArea, m_animationsDocker);
+
+    if (compactPhoneLayout) {
+        partsDocker->setMinimumWidth(200);
+        m_bonesDocker->setMinimumWidth(200);
+        m_animationsDocker->setMinimumWidth(200);
+    }
 
     tabifyDockWidget(partsDocker, m_bonesDocker);
     tabifyDockWidget(m_bonesDocker, m_animationsDocker);
@@ -618,11 +629,21 @@ DocumentWindow::DocumentWindow()
 
     // The atlas of the document: its size, and the soft light painted into its colour
     {
+#if defined(Q_OS_ANDROID)
+        // Nested menu popups do not receive touch selections on Android; list the
+        // choices directly in the View menu instead.
+        QMenu* sizeMenu = m_viewMenu;
+#else
         QMenu* sizeMenu = m_viewMenu->addMenu(tr("Texture Size"));
+#endif
         QActionGroup* sizeGroup = new QActionGroup(this);
         std::vector<std::pair<QAction*, int>> sizeActions;
         for (int size : { 0, 256, 512, 1024, 2048, 4096 }) {
-            QAction* action = sizeMenu->addAction(0 == size ? tr("Default") : QString("%1 x %1").arg(size));
+            QString sizeLabel = 0 == size ? tr("Default") : QString("%1 x %1").arg(size);
+#if defined(Q_OS_ANDROID)
+            sizeLabel = tr("Texture Size: %1").arg(sizeLabel);
+#endif
+            QAction* action = sizeMenu->addAction(sizeLabel);
             action->setCheckable(true);
             sizeGroup->addAction(action);
             connect(action, &QAction::triggered, this, [=]() {
@@ -631,13 +652,21 @@ DocumentWindow::DocumentWindow()
             });
             sizeActions.push_back({ action, size });
         }
+#if defined(Q_OS_ANDROID)
+        QMenu* shadingMenu = m_viewMenu;
+#else
         QMenu* shadingMenu = m_viewMenu->addMenu(tr("Painted Shading"));
+#endif
         shadingMenu->setToolTipsVisible(true);
         QActionGroup* shadingGroup = new QActionGroup(this);
         std::vector<std::pair<QAction*, float>> shadingActions;
         const std::pair<QString, float> levels[] = { { tr("Off"), 0.0f }, { tr("Light"), 0.4f }, { tr("Medium"), 0.7f }, { tr("Strong"), 1.0f } };
         for (const auto& level : levels) {
-            QAction* action = shadingMenu->addAction(level.first);
+            QString shadingLabel = level.first;
+#if defined(Q_OS_ANDROID)
+            shadingLabel = tr("Painted Shading: %1").arg(shadingLabel);
+#endif
+            QAction* action = shadingMenu->addAction(shadingLabel);
             action->setCheckable(true);
             action->setToolTip(tr("Soft light painted into the colour texture, as on a hand painted low poly model:\ncreases and undersides darker, what faces up lighter"));
             shadingGroup->addAction(action);

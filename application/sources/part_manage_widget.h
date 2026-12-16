@@ -54,6 +54,7 @@ private:
     void updateToolButtons();
     void updateLevelUpButton();
     bool hasSelectedGroupedComponent();
+    void showComponentPropertiesDialog(const std::vector<dust3d::Uuid>& componentIds);
 };
 
 #endif

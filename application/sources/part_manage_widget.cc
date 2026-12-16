@@ -5,8 +5,13 @@
 #include "component_property_widget.h"
 #include "document.h"
 #include "theme.h"
+#include <QDialog>
 #include <QFile>
+#include <QGuiApplication>
 #include <QMenu>
+#include <QScreen>
+#include <QScrollArea>
+#include <QScroller>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 
@@ -155,11 +160,41 @@ PartManageWidget::PartManageWidget(Document* document, QWidget* parent)
     updateLevelUpButton();
 }
 
+void PartManageWidget::showComponentPropertiesDialog(const std::vector<dust3d::Uuid>& componentIds)
+{
+    if (componentIds.empty())
+        return;
+    auto* propertyWidget = new ComponentPropertyWidget(m_document, componentIds);
+    QDialog* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Properties"));
+    dialog->setStyleSheet("QDialog { background-color: " + Theme::black.name() + "; }");
+    QVBoxLayout* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(0, 0, 0, 0);
+    QScrollArea* scrollArea = new QScrollArea(dialog);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidget(propertyWidget);
+    QScroller::grabGesture(scrollArea->viewport(), QScroller::LeftMouseButtonGesture);
+    layout->addWidget(scrollArea);
+    if (QScreen* screen = QGuiApplication::primaryScreen()) {
+        QRect available = screen->availableGeometry();
+        dialog->resize(std::min(360, available.width()), std::min(600, available.height()));
+    }
+    dialog->show();
+}
+
 void PartManageWidget::showSelectedComponentProperties()
 {
     auto componentIds = m_componentPreviewGridWidget->getSelectedComponentIds();
     if (componentIds.empty())
         return;
+
+#if defined(Q_OS_ANDROID)
+    // A QMenu popup with an embedded widget renders as a blank window on Android.
+    showComponentPropertiesDialog(componentIds);
+    return;
+#endif
 
     auto* propertyWidget = new ComponentPropertyWidget(m_document, componentIds);
 
@@ -187,6 +222,11 @@ void PartManageWidget::showComponentPropertyForParts(std::set<dust3d::Uuid> part
     }
     if (componentIds.empty())
         return;
+
+#if defined(Q_OS_ANDROID)
+    showComponentPropertiesDialog(componentIds);
+    return;
+#endif
 
     auto* propertyWidget = new ComponentPropertyWidget(m_document, componentIds);
 

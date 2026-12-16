@@ -19,16 +19,30 @@
 #include <QFileDialog>
 #include <QFont>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QPalette>
+#include <QScreen>
 #include <QScrollArea>
+#include <QScroller>
 #include <QVBoxLayout>
 #include <algorithm>
+
+static bool isCompactPhoneScreen()
+{
+#if defined(Q_OS_ANDROID)
+    QScreen* screen = QGuiApplication::primaryScreen();
+    return screen && screen->availableGeometry().width() < 600;
+#else
+    return false;
+#endif
+}
 
 AnimationManageWidget::AnimationManageWidget(Document* document, QWidget* parent)
     : QWidget(parent)
@@ -41,6 +55,8 @@ AnimationManageWidget::AnimationManageWidget(Document* document, QWidget* parent
     mainLayout->setContentsMargins(5, 5, 5, 5);
 
     m_modelWidget->setMinimumHeight(280);
+    if (isCompactPhoneScreen())
+        m_modelWidget->setMinimumHeight(110);
     m_modelWidget->enableZoom(true);
     m_modelWidget->enableMove(true);
     m_modelWidget->setMoveAndZoomByWindow(false);
@@ -48,6 +64,13 @@ AnimationManageWidget::AnimationManageWidget(Document* document, QWidget* parent
     setLayout(mainLayout);
 
     createParameterWidgets();
+
+    if (isCompactPhoneScreen()) {
+        m_animationListWidget->setMaximumHeight(64);
+        m_animationNameCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        m_animationNameCombo->setMinimumContentsLength(3);
+        m_animationNameCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
 
     connect(m_frameTimer, &QTimer::timeout, this, &AnimationManageWidget::onAnimationFrameTimeout);
 
@@ -113,24 +136,31 @@ void AnimationManageWidget::createParameterWidgets()
     m_wireframeCheck->setChecked(false);
 
     QWidget* previewOptionWidget = new QWidget;
-    QHBoxLayout* previewOptionLayout = new QHBoxLayout(previewOptionWidget);
-    previewOptionLayout->setContentsMargins(0, 0, 0, 0);
-    previewOptionLayout->addWidget(m_hideBonesCheck);
-    previewOptionLayout->addWidget(m_hidePartsCheck);
-    previewOptionLayout->addWidget(m_hideWeightsCheck);
-    previewOptionLayout->addWidget(m_wireframeCheck);
-    previewOptionLayout->addStretch();
+    if (isCompactPhoneScreen()) {
+        QGridLayout* previewOptionLayout = new QGridLayout(previewOptionWidget);
+        previewOptionLayout->setContentsMargins(0, 0, 0, 0);
+        previewOptionLayout->setHorizontalSpacing(6);
+        previewOptionLayout->setVerticalSpacing(0);
+        previewOptionLayout->addWidget(m_hideBonesCheck, 0, 0);
+        previewOptionLayout->addWidget(m_hidePartsCheck, 0, 1);
+        previewOptionLayout->addWidget(m_hideWeightsCheck, 1, 0);
+        previewOptionLayout->addWidget(m_wireframeCheck, 1, 1);
+    } else {
+        QHBoxLayout* previewOptionLayout = new QHBoxLayout(previewOptionWidget);
+        previewOptionLayout->setContentsMargins(0, 0, 0, 0);
+        previewOptionLayout->addWidget(m_hideBonesCheck);
+        previewOptionLayout->addWidget(m_hidePartsCheck);
+        previewOptionLayout->addWidget(m_hideWeightsCheck);
+        previewOptionLayout->addWidget(m_wireframeCheck);
+        previewOptionLayout->addStretch();
+    }
     groupBoxLayout->addWidget(previewOptionWidget);
 
     // Sound controls
     QWidget* soundOptionWidget = new QWidget;
-    QHBoxLayout* soundOptionLayout = new QHBoxLayout(soundOptionWidget);
-    soundOptionLayout->setContentsMargins(0, 0, 0, 0);
-
     m_playSoundCheck = new QCheckBox("Play Sound");
     m_playSoundCheck->setChecked(false);
     m_playSoundCheck->setToolTip(tr("Play procedural sound effects with animation preview"));
-    soundOptionLayout->addWidget(m_playSoundCheck);
 
     m_surfaceMaterialCombo = new QComboBox;
     m_surfaceMaterialCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -143,14 +173,27 @@ void AnimationManageWidget::createParameterWidgets()
     m_surfaceMaterialCombo->addItem("Dirt");
     m_surfaceMaterialCombo->addItem("Snow");
     m_surfaceMaterialCombo->setToolTip(tr("Surface material for sound generation"));
-    soundOptionLayout->addWidget(m_surfaceMaterialCombo);
 
     m_exportAudioButton = new QPushButton(tr("Export WAV"));
     m_exportAudioButton->setToolTip(tr("Export generated sound effect as WAV file"));
     m_exportAudioButton->setEnabled(false);
-    soundOptionLayout->addWidget(m_exportAudioButton);
 
-    soundOptionLayout->addStretch();
+    if (isCompactPhoneScreen()) {
+        QGridLayout* soundOptionLayout = new QGridLayout(soundOptionWidget);
+        soundOptionLayout->setContentsMargins(0, 0, 0, 0);
+        soundOptionLayout->setHorizontalSpacing(6);
+        soundOptionLayout->setVerticalSpacing(2);
+        soundOptionLayout->addWidget(m_playSoundCheck, 0, 0);
+        soundOptionLayout->addWidget(m_surfaceMaterialCombo, 0, 1);
+        soundOptionLayout->addWidget(m_exportAudioButton, 1, 0, 1, 2);
+    } else {
+        QHBoxLayout* soundOptionLayout = new QHBoxLayout(soundOptionWidget);
+        soundOptionLayout->setContentsMargins(0, 0, 0, 0);
+        soundOptionLayout->addWidget(m_playSoundCheck);
+        soundOptionLayout->addWidget(m_surfaceMaterialCombo);
+        soundOptionLayout->addWidget(m_exportAudioButton);
+        soundOptionLayout->addStretch();
+    }
     groupBoxLayout->addWidget(soundOptionWidget);
 
     // Preview timeline slider
@@ -212,6 +255,8 @@ void AnimationManageWidget::createParameterWidgets()
     QScrollArea* parameterScrollArea = new QScrollArea;
     parameterScrollArea->setWidget(scrollAreaWidget);
     parameterScrollArea->setWidgetResizable(true);
+    if (isCompactPhoneScreen())
+        QScroller::grabGesture(parameterScrollArea->viewport(), QScroller::LeftMouseButtonGesture);
     groupBoxLayout->addWidget(parameterScrollArea, 1);
 
     topLayout->addWidget(m_parametersGroupBox, 1);
