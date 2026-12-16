@@ -17,6 +17,7 @@
 #include "human_head_template.h"
 #include "image_forever.h"
 #include "log_browser.h"
+#include "message_box.h"
 #include "part_manage_widget.h"
 #include "preferences.h"
 #include "preview_overlay_controller.h"
@@ -416,6 +417,13 @@ DocumentWindow::DocumentWindow()
 
     setCentralWidget(centralWidget);
     setWindowTitle(APP_NAME);
+
+#if defined(Q_OS_ANDROID)
+    // The native Android menu bar lives in the activity action bar, which the
+    // immersive NoActionBar theme hides. Draw the menu bar inside the window
+    // instead so File/Edit/View/Window/Help stay reachable by touch.
+    menuBar()->setNativeMenuBar(false);
+#endif
 
     m_fileMenu = menuBar()->addMenu(tr("&File"));
 
@@ -1060,7 +1068,7 @@ void DocumentWindow::closeEvent(QCloseEvent* event)
 #if defined(Q_OS_WASM)
 #else
     if (!m_documentSaved) {
-        QMessageBox::StandardButton answer = QMessageBox::question(this,
+        QMessageBox::StandardButton answer = MessageBox::question(this,
             APP_NAME,
             tr("Do you really want to close while there are unsaved changes?"),
             QMessageBox::Yes | QMessageBox::No,
@@ -1135,7 +1143,7 @@ void DocumentWindow::newDocument()
 #if defined(Q_OS_WASM)
 #else
     if (!m_documentSaved) {
-        QMessageBox::StandardButton answer = QMessageBox::question(this,
+        QMessageBox::StandardButton answer = MessageBox::question(this,
             APP_NAME,
             tr("Do you really want to create new document and lose the unsaved changes?"),
             QMessageBox::Yes | QMessageBox::No,
@@ -1170,7 +1178,7 @@ void DocumentWindow::saveAs()
     if (!saveToAndroidTarget(target, displayName.isEmpty() ? suggestedName : displayName)) {
         if (QFileInfo(target).size() == 0)
             QFile(target).remove();
-        QMessageBox::warning(this, tr("Error"), tr("Failed to save the document."));
+        MessageBox::warning(this, tr("Error"), tr("Failed to save the document."));
     }
 #else
     QString filename = QFileDialog::getSaveFileName(this, QString(), QString(),
@@ -1435,7 +1443,7 @@ void DocumentWindow::eraseTurnaround()
 
 #if defined(Q_OS_WASM)
 #else
-    QMessageBox::StandardButton answer = QMessageBox::question(this,
+    QMessageBox::StandardButton answer = MessageBox::question(this,
         APP_NAME,
         tr("Do you really want to erase background image? This can not be undo."),
         QMessageBox::Yes | QMessageBox::No,
@@ -1749,7 +1757,7 @@ bool DocumentWindow::openDroppedDs3File(const QString& filename)
     return false;
 #else
     if (!m_documentSaved) {
-        QMessageBox::StandardButton answer = QMessageBox::question(this,
+        QMessageBox::StandardButton answer = MessageBox::question(this,
             APP_NAME,
             tr("Do you really want to open another file and lose the unsaved changes?"),
             QMessageBox::Yes | QMessageBox::No,
@@ -1893,7 +1901,7 @@ void DocumentWindow::dropEvent(QDropEvent* event)
 
     if (!ds3File.isEmpty()) {
         if (!m_documentSaved) {
-            QMessageBox::StandardButton answer = QMessageBox::question(this,
+            QMessageBox::StandardButton answer = MessageBox::question(this,
                 APP_NAME,
                 tr("Do you really want to open another file and lose the unsaved changes?"),
                 QMessageBox::Yes | QMessageBox::No,
@@ -1922,7 +1930,7 @@ void DocumentWindow::open()
         });
 #else
     if (!m_documentSaved) {
-        QMessageBox::StandardButton answer = QMessageBox::question(this,
+        QMessageBox::StandardButton answer = MessageBox::question(this,
             APP_NAME,
             tr("Do you really want to open another file and lose the unsaved changes?"),
             QMessageBox::Yes | QMessageBox::No,
@@ -1977,7 +1985,7 @@ void DocumentWindow::exportObjResult()
         AndroidPlatformBridge::copyLocalFileToPath(tempFilename, target);
     } else {
         QFile(target).remove();
-        QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
+        MessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
     }
     AndroidPlatformBridge::removeTempDirectory(tempDirectory);
 #else
@@ -2006,7 +2014,7 @@ void DocumentWindow::exportFbxResult()
 {
 #if defined(Q_OS_ANDROID)
     if (!m_document->isExportReady()) {
-        QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
+        MessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
         return;
     }
     const QString suggestedName = exportedFilename(m_currentFilename, ".fbx");
@@ -2083,7 +2091,7 @@ void DocumentWindow::exportFbxToFilename(const QString& filename, std::function<
     const dust3d::Object& uvObject = m_document->currentUvMappedObject();
     if (rigObject->meshId != uvObject.meshId) {
         if (!m_headless)
-            QMessageBox::warning(this, tr("Export"), tr("Rig generation is still in progress. Please wait and try again."));
+            MessageBox::warning(this, tr("Export"), tr("Rig generation is still in progress. Please wait and try again."));
         if (onFinished)
             onFinished(false);
         return;
@@ -2110,7 +2118,7 @@ void DocumentWindow::exportFbxToFilename(const QString& filename, std::function<
         if (!worker.isSuccessful()) {
             QApplication::restoreOverrideCursor();
             if (!m_headless)
-                QMessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
+                MessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
             finished(false);
             return;
         }
@@ -2166,7 +2174,7 @@ void DocumentWindow::exportFbxToFilename(const QString& filename, std::function<
             progressWidget->deleteLater();
             delete worker;
             if (!m_headless)
-                QMessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
+                MessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
             finished(false);
             return;
         }
@@ -2210,7 +2218,7 @@ void DocumentWindow::exportGlbResult()
     QFileDialog::saveFileContent(fileData, exportedFilename(m_currentFilename, ".glb"));
 #elif defined(Q_OS_ANDROID)
     if (!m_document->isExportReady()) {
-        QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
+        MessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
         return;
     }
     const QString suggestedName = exportedFilename(m_currentFilename, ".glb");
@@ -2230,7 +2238,7 @@ void DocumentWindow::exportGlbResult()
         if (!saved && QFileInfo(target).size() == 0)
             QFile(target).remove();
         if (written && !saved) {
-            QMessageBox::warning(this, tr("Export"), tr("Failed to write the exported file."));
+            MessageBox::warning(this, tr("Export"), tr("Failed to write the exported file."));
         }
         AndroidPlatformBridge::removeTempDirectory(tempDirectory);
     });
@@ -2279,7 +2287,7 @@ void DocumentWindow::exportGlbToFilename(const QString& filename, std::function<
     const dust3d::Object& uvObject = m_document->currentUvMappedObject();
     if (rigObject->meshId != uvObject.meshId) {
         if (!m_headless)
-            QMessageBox::warning(this, tr("Export"), tr("Rig generation is still in progress. Please wait and try again."));
+            MessageBox::warning(this, tr("Export"), tr("Rig generation is still in progress. Please wait and try again."));
         delete ormImage;
         if (onFinished)
             onFinished(false);
@@ -2308,7 +2316,7 @@ void DocumentWindow::exportGlbToFilename(const QString& filename, std::function<
             delete ormImage;
             QApplication::restoreOverrideCursor();
             if (!m_headless)
-                QMessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
+                MessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
             if (onFinished)
                 onFinished(false);
             return;
@@ -2363,7 +2371,7 @@ void DocumentWindow::exportGlbToFilename(const QString& filename, std::function<
             progressWidget->deleteLater();
             delete worker;
             if (!m_headless)
-                QMessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
+                MessageBox::warning(this, tr("Export"), tr("Failed to generate the animations. Nothing was exported."));
             if (onFinished)
                 onFinished(false);
             return;
@@ -2416,7 +2424,7 @@ void DocumentWindow::exportFbxAndWavsResult()
 void DocumentWindow::exportModelAndWavs(const QString& directory, const QString& format)
 {
     if (!m_document->isExportReady()) {
-        QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
+        MessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
         return;
     }
 
@@ -2430,7 +2438,7 @@ void DocumentWindow::exportModelAndWavs(const QString& directory, const QString&
         AndroidPlatformBridge::requestPersistableWriteAccess(targetTreeUri);
         workingDirectory = AndroidPlatformBridge::createTempDirectory("model-export");
         if (workingDirectory.isEmpty()) {
-            QMessageBox::warning(this, tr("Export"), tr("Failed to create a temporary export directory."));
+            MessageBox::warning(this, tr("Export"), tr("Failed to create a temporary export directory."));
             return;
         }
     }
@@ -2471,7 +2479,7 @@ void DocumentWindow::exportModelAndWavs(const QString& directory, const QString&
     if (hasRig) {
         const dust3d::Object* rigObject = m_document->currentRigObject();
         if (rigObject->meshId != uvObject.meshId) {
-            QMessageBox::warning(this, tr("Export"), tr("Rig generation is still in progress. Please wait and try again."));
+            MessageBox::warning(this, tr("Export"), tr("Rig generation is still in progress. Please wait and try again."));
             return;
         }
         rigObjectCopy = *rigObject;
@@ -2620,7 +2628,7 @@ void DocumentWindow::exportModelAndWavs(const QString& directory, const QString&
                 if (!AndroidPlatformBridge::copyDirectoryContentsToPath(workingDirectory, targetTreeUri, &errorMessage)) {
                     qWarning() << "Failed to copy exported files to the selected directory:" << errorMessage;
                     if (!m_headless)
-                        QMessageBox::warning(this, tr("Export"), tr("Some exported files could not be saved: %1").arg(errorMessage));
+                        MessageBox::warning(this, tr("Export"), tr("Some exported files could not be saved: %1").arg(errorMessage));
                 }
                 AndroidPlatformBridge::removeTempDirectory(workingDirectory);
             }
@@ -2967,7 +2975,7 @@ void DocumentWindow::openRecentFile()
 #if defined(Q_OS_WASM)
 #else
     if (!m_documentSaved) {
-        QMessageBox::StandardButton answer = QMessageBox::question(this,
+        QMessageBox::StandardButton answer = MessageBox::question(this,
             APP_NAME,
             tr("Do you really want to open another file and lose the unsaved changes?"),
             QMessageBox::Yes | QMessageBox::No,

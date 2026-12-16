@@ -74,7 +74,10 @@ unix:!macx {
 android {
     PLATFORM = "Android"
 
-    ANDROID_ABIS = arm64-v8a
+    # Default to the phone ABI; ci/android/env.sh exports ANDROID_ABIS and
+    # ANDROID_ABIS=x86_64 allows building the emulator test APK.
+    ANDROID_ABIS = $$(ANDROID_ABIS)
+    isEmpty(ANDROID_ABIS): ANDROID_ABIS = arm64-v8a
     ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android
     ANDROID_MIN_SDK_VERSION = 23
     # 1.1.7 -> 10107 (major * 10000 + minor * 100 + patch)
@@ -187,6 +190,7 @@ SOURCES += sources/info_label.cc
 HEADERS += sources/int_number_widget.h
 SOURCES += sources/int_number_widget.cc
 HEADERS += sources/log_browser.h
+HEADERS += sources/message_box.h
 SOURCES += sources/log_browser.cc
 HEADERS += sources/log_browser_dialog.h
 SOURCES += sources/log_browser_dialog.cc

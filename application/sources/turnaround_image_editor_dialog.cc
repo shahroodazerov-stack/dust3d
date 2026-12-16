@@ -1,5 +1,6 @@
 #include "turnaround_image_editor_dialog.h"
 #include "android_platform_bridge.h"
+#include "message_box.h"
 #include "theme.h"
 #include <QBoxLayout>
 #include <QCursor>
@@ -7,6 +8,7 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QFileDialog>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QMessageBox>
 #include <QMimeData>
@@ -14,6 +16,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QScreen>
+#include <QTabWidget>
 #include <QThread>
 #include <QUrl>
 
@@ -662,7 +666,7 @@ void TurnaroundImageEditorDialog::computeResultOrigins(float* originX, float* or
 void TurnaroundImageEditorDialog::reject()
 {
     if (m_isEdited) {
-        QMessageBox::StandardButton answer = QMessageBox::question(this,
+        QMessageBox::StandardButton answer = MessageBox::question(this,
             tr("Discard changes?"),
             tr("You have unsaved crop changes. Discard them and close?"),
             QMessageBox::Yes | QMessageBox::No,
@@ -691,7 +695,7 @@ void TurnaroundImageEditorDialog::onReloadFrontImage()
     QImage image;
     QRect cropRect;
     if (!loadImageFromFile(fileName, image, cropRect)) {
-        QMessageBox::warning(this, tr("Invalid Image"), tr("Cannot load front view image."));
+        MessageBox::warning(this, tr("Invalid Image"), tr("Cannot load front view image."));
         return;
     }
 
@@ -720,7 +724,7 @@ void TurnaroundImageEditorDialog::onReloadSideImage()
     QImage image;
     QRect cropRect;
     if (!loadImageFromFile(fileName, image, cropRect)) {
-        QMessageBox::warning(this, tr("Invalid Image"), tr("Cannot load side view image."));
+        MessageBox::warning(this, tr("Invalid Image"), tr("Cannot load side view image."));
         return;
     }
 
@@ -736,7 +740,7 @@ void TurnaroundImageEditorDialog::onFrontImageDropped(const QString& fileName)
     QImage image;
     QRect cropRect;
     if (!loadImageFromFile(fileName, image, cropRect)) {
-        QMessageBox::warning(this, tr("Invalid Image"), tr("Cannot load front view image."));
+        MessageBox::warning(this, tr("Invalid Image"), tr("Cannot load front view image."));
         return;
     }
 
@@ -752,7 +756,7 @@ void TurnaroundImageEditorDialog::onSideImageDropped(const QString& fileName)
     QImage image;
     QRect cropRect;
     if (!loadImageFromFile(fileName, image, cropRect)) {
-        QMessageBox::warning(this, tr("Invalid Image"), tr("Cannot load side view image."));
+        MessageBox::warning(this, tr("Invalid Image"), tr("Cannot load side view image."));
         return;
     }
 
@@ -804,7 +808,7 @@ void TurnaroundImageEditorDialog::onPreviewReady()
 void TurnaroundImageEditorDialog::onAccepted()
 {
     if (m_frontImage.isNull() && m_sideImage.isNull()) {
-        QMessageBox::warning(this, tr("No image loaded"), tr("Please load a front or side image before using it."));
+        MessageBox::warning(this, tr("No image loaded"), tr("Please load a front or side image before using it."));
         return;
     }
 
@@ -849,11 +853,23 @@ void TurnaroundImageEditorDialog::onSwapFrontAndSideImages()
 
 void TurnaroundImageEditorDialog::initializeUi()
 {
+    // Phone screens (under 600 dp wide) cannot fit the desktop three-column
+    // layout, so the compact layout tabs the front, side and preview views.
+    bool compactLayout = false;
+#if defined(Q_OS_ANDROID)
+    if (QScreen* screen = QGuiApplication::primaryScreen())
+        compactLayout = screen->availableGeometry().width() < 600;
+#endif
+
     m_frontCropWidget = new ImageCropWidget(this);
     m_sideCropWidget = new ImageCropWidget(this);
+    if (compactLayout) {
+        m_frontCropWidget->setMinimumSize(160, 160);
+        m_sideCropWidget->setMinimumSize(160, 160);
+    }
     m_previewLabel = new QLabel(this);
     m_previewLabel->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
-    m_previewLabel->setMinimumSize(320, 320);
+    m_previewLabel->setMinimumSize(compactLayout ? 160 : 320, compactLayout ? 160 : 320);
     m_previewLabel->setAlignment(Qt::AlignCenter);
 
     m_reloadFrontButton = new QPushButton(Theme::awesome()->icon(fa::image), QString(), this);
@@ -891,6 +907,59 @@ void TurnaroundImageEditorDialog::initializeUi()
     connect(m_sideCropWidget, &ImageCropWidget::imageDropped, this, &TurnaroundImageEditorDialog::onSideImageDropped);
     connect(buttonBox, &QDialogButtonBox::accepted, this, &TurnaroundImageEditorDialog::onAccepted);
     connect(buttonBox, &QDialogButtonBox::rejected, this, &TurnaroundImageEditorDialog::reject);
+
+    if (compactLayout) {
+        QTabWidget* tabs = new QTabWidget(this);
+
+        QWidget* frontTab = new QWidget(this);
+        QVBoxLayout* frontTabLayout = new QVBoxLayout(frontTab);
+        frontTabLayout->setContentsMargins(0, 8, 0, 0);
+        frontTabLayout->addWidget(m_frontCropWidget, 1);
+        QHBoxLayout* frontButtonLayout = new QHBoxLayout;
+        frontButtonLayout->addStretch();
+        frontButtonLayout->addWidget(m_reloadFrontButton);
+        frontButtonLayout->addStretch();
+        frontTabLayout->addLayout(frontButtonLayout);
+        tabs->addTab(frontTab, tr("Front View"));
+
+        QWidget* sideTab = new QWidget(this);
+        QVBoxLayout* sideTabLayout = new QVBoxLayout(sideTab);
+        sideTabLayout->setContentsMargins(0, 8, 0, 0);
+        sideTabLayout->addWidget(new QLabel(tr("Side View (must faces left)"), sideTab));
+        sideTabLayout->addWidget(m_sideCropWidget, 1);
+        QHBoxLayout* sideButtonLayout = new QHBoxLayout;
+        sideButtonLayout->addStretch();
+        sideButtonLayout->addWidget(m_reloadSideButton);
+        sideButtonLayout->addWidget(m_flipSideButton);
+        sideButtonLayout->addStretch();
+        sideTabLayout->addLayout(sideButtonLayout);
+        tabs->addTab(sideTab, tr("Side View"));
+
+        QWidget* previewTab = new QWidget(this);
+        QVBoxLayout* previewTabLayout = new QVBoxLayout(previewTab);
+        previewTabLayout->setContentsMargins(0, 8, 0, 0);
+        previewTabLayout->addWidget(m_previewLabel, 1);
+        QHBoxLayout* swapRowLayout = new QHBoxLayout;
+        swapRowLayout->addStretch();
+        swapRowLayout->addWidget(m_swapButton);
+        swapRowLayout->addStretch();
+        previewTabLayout->addLayout(swapRowLayout);
+        tabs->addTab(previewTab, tr("Preview"));
+
+        QVBoxLayout* compactMainLayout = new QVBoxLayout;
+        compactMainLayout->addWidget(tabs, 1);
+        compactMainLayout->addWidget(buttonBox);
+        setLayout(compactMainLayout);
+#if defined(Q_OS_ANDROID)
+        // Android sizes this dialog from its size hint (tiny for the tabbed
+        // layout), which crushes the per-tab buttons; use most of the screen.
+        if (QScreen* screen = QGuiApplication::primaryScreen()) {
+            const QSize available = screen->availableGeometry().size();
+            resize(qMax(280, available.width() - 16), qMax(480, available.height() - 32));
+        }
+#endif
+        return;
+    }
 
     QVBoxLayout* frontLayout = new QVBoxLayout;
     frontLayout->addWidget(new QLabel(tr("Front View"), this));

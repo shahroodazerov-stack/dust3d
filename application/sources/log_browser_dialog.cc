@@ -1,6 +1,7 @@
 #include "log_browser_dialog.h"
 #include "android_platform_bridge.h"
 #include "document_window.h"
+#include "message_box.h"
 #include "version.h"
 #include <QCloseEvent>
 #include <QDir>
@@ -87,7 +88,7 @@ void LogBrowserDialog::save()
     if (saveFileName.isEmpty())
         return;
     if (!AndroidPlatformBridge::writeFile(saveFileName, m_browser->toPlainText().toUtf8())) {
-        QMessageBox::warning(this,
+        MessageBox::warning(this,
             tr("Error"),
             tr("The log output could not be saved!"));
     }
@@ -102,7 +103,7 @@ void LogBrowserDialog::save()
 
     QFile file(saveFileName);
     if (!file.open(QIODevice::WriteOnly)) {
-        QMessageBox::warning(this,
+        MessageBox::warning(this,
             tr("Error"),
             QString(tr("<nobr>File '%1'<br/>cannot be opened for writing.<br/><br/>"
                        "The log output could <b>not</b> be saved!</nobr>"))
