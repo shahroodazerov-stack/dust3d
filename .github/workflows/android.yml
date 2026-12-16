@@ -19,9 +19,6 @@ jobs:
   build-android-apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
-      TOOLCHAIN_DIR: ${{ runner.temp }}/dust3d-toolchain
-      BUILD_DIR: ${{ runner.temp }}/dust3d-android-build
     steps:
       - uses: actions/checkout@v4
 
@@ -35,15 +32,20 @@ jobs:
         id: cache-toolchain
         uses: actions/cache@v4
         with:
-          path: ${{ env.TOOLCHAIN_DIR }}
-          key: dust3d-android-toolchain-${{ runner.os }}-qt6.7.3-sdk35-ndk26.1-${{ hashFiles('ci/android/install_toolchain.sh') }}
+          path: ${{ runner.temp }}/dust3d-toolchain
+          key: dust3d-android-toolchain-${{ runner.os }}-qt6.7.3-sdk34-ndk26.1-${{ hashFiles('ci/android/install_toolchain.sh') }}
 
       - name: Install Android toolchain
-        run: bash ci/android/install_toolchain.sh
+        run: |
+          set -euo pipefail
+          export TOOLCHAIN_DIR="$RUNNER_TEMP/dust3d-toolchain"
+          bash ci/android/install_toolchain.sh
 
       - name: Build APK
         run: |
           set -euo pipefail
+          export TOOLCHAIN_DIR="$RUNNER_TEMP/dust3d-toolchain"
+          export BUILD_DIR="$RUNNER_TEMP/dust3d-android-build"
           bash ci/android/build_apk.sh --output-dir "$RUNNER_TEMP/dust3d-apk" 2>&1 | tee "$RUNNER_TEMP/android-build.log"
           ls -lh "$RUNNER_TEMP/dust3d-apk"
 
@@ -54,8 +56,8 @@ jobs:
           if [ -f tools/factory/verify_apk.py ]; then
             python3 tools/factory/verify_apk.py \
               --apk "$APK" \
-              --sdk "$TOOLCHAIN_DIR/sdk" \
-              --apk-signer "$TOOLCHAIN_DIR/sdk/build-tools/35.0.0/apksigner"
+              --sdk "$RUNNER_TEMP/dust3d-toolchain/sdk" \
+              --apk-signer "$RUNNER_TEMP/dust3d-toolchain/sdk/build-tools/35.0.0/apksigner"
           else
             echo "tools/factory/verify_apk.py not present; running basic checks"
             test -s "$APK"
