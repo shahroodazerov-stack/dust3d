@@ -51,13 +51,6 @@ SceneWidget::SceneWidget(QWidget* parent)
 #endif
     setFormat(fmt);
 
-#if defined(Q_OS_ANDROID)
-    // The welcome preview sits inside a styled, translucent overlay; draw the
-    // OpenGL texture above the backing store so the card background cannot
-    // cover it (same setup as ModelWidget).
-    setAttribute(Qt::WA_AlwaysStackOnTop);
-#endif
-
     setContextMenuPolicy(Qt::CustomContextMenu);
 
     m_widthInPixels = width() * window()->devicePixelRatio();

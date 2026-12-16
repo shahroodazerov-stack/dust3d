@@ -618,10 +618,10 @@ void ModelWidget::paintGL()
     m_camera.setToIdentity();
     m_camera.translate(m_eyePosition.x(), m_eyePosition.y(), m_eyePosition.z());
 
-    if (!m_modelOpenGLProgram) {
+    if (!m_modelOpenGLProgram)
         m_modelOpenGLProgram = std::make_unique<ModelOpenGLProgram>();
+    if (!m_modelOpenGLProgram->isLoaded())
         m_modelOpenGLProgram->load(format().profile() == QSurfaceFormat::CoreProfile);
-    }
 
     if (m_isWireframeVisible) {
         if (!m_monochromeOpenGLProgram) {

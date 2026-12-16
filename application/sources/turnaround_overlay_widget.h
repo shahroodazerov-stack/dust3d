@@ -38,6 +38,7 @@ private:
     DocumentWindow* m_window = nullptr;
     QLabel* m_cardTitleLabel = nullptr;
     SceneWidget* m_previewWidget = nullptr;
+    QWidget* m_recentFilesOverlay = nullptr;
     std::vector<PreviewOverlayController*> m_previewOverlayControllers;
 };
 

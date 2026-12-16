@@ -42,6 +42,11 @@ bool ModelOpenGLProgram::isCoreProfile() const
     return m_isCoreProfile;
 }
 
+bool ModelOpenGLProgram::isLoaded() const
+{
+    return m_isLoaded;
+}
+
 void ModelOpenGLProgram::updateTextureImage(std::unique_ptr<QImage> image)
 {
     QMutexLocker lock(&m_imageMutex);

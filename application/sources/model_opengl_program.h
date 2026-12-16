@@ -12,6 +12,7 @@ public:
     void load(bool isCoreProfile = false);
     int getUniformLocationByName(const std::string& name);
     bool isCoreProfile() const;
+    bool isLoaded() const;
     void bindMaps();
     void releaseMaps();
     void updateTextureImage(std::unique_ptr<QImage> image);

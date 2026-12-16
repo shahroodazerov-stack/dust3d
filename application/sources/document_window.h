@@ -117,6 +117,7 @@ public slots:
     void updateInprogressIndicator();
     void updateTurnaroundShortcutsOverlay();
     void openRecentFile();
+    void openRecentFile(const QString& fileName);
     void updateRecentFileActions();
     void toggleRenderColor();
     void updateRenderModel();

@@ -1,4 +1,5 @@
 #include "turnaround_overlay_widget.h"
+#include "android_platform_bridge.h"
 #include "document_window.h"
 #include "preferences.h"
 #include "preview_overlay_controller.h"
@@ -7,14 +8,141 @@
 #include <QAction>
 #include <QDesktopServices>
 #include <QFileInfo>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QPushButton>
 #include <QRandomGenerator>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#if defined(Q_OS_ANDROID)
+// A standalone QMenu popup does not receive touch taps on Android, so the
+// welcome screen's recent files list is shown as an in-window sheet instead.
+class RecentFilesOverlay : public QWidget {
+public:
+    RecentFilesOverlay(QWidget* parent, DocumentWindow* window)
+        : QWidget(parent)
+        , m_window(window)
+    {
+        setObjectName(QStringLiteral("recentFilesOverlay"));
+        setAttribute(Qt::WA_StyledBackground, true);
+        setStyleSheet(QStringLiteral("#recentFilesOverlay { background-color: rgba(0, 0, 0, 120); }"));
+        setFocusPolicy(Qt::StrongFocus);
+
+        QVBoxLayout* outerLayout = new QVBoxLayout(this);
+        outerLayout->setContentsMargins(16, 16, 16, 16);
+        outerLayout->addStretch(1);
+        QHBoxLayout* centerLayout = new QHBoxLayout;
+        centerLayout->addStretch(1);
+        m_panel = new QFrame(this);
+        m_panel->setObjectName(QStringLiteral("recentFilesPanel"));
+        m_panel->setStyleSheet(QStringLiteral(
+            "#recentFilesPanel { background-color: #2b2b2b; border: 1px solid #555555; border-radius: 6px; }"));
+        m_panel->setMinimumWidth(qMin(300, qMax(220, parent->width() - 32)));
+        m_panel->setMaximumWidth(qMax(220, parent->width() - 32));
+        centerLayout->addWidget(m_panel);
+        centerLayout->addStretch(1);
+        outerLayout->addLayout(centerLayout);
+        outerLayout->addStretch(1);
+
+        m_panelLayout = new QVBoxLayout(m_panel);
+        m_panelLayout->setContentsMargins(10, 10, 10, 10);
+        m_panelLayout->setSpacing(4);
+        hide();
+    }
+
+    void showFor(QWidget* anchorWidget)
+    {
+        Q_UNUSED(anchorWidget);
+        clearItems();
+        QLabel* titleLabel = new QLabel(tr("Recent Files"), m_panel);
+        QFont titleFont = titleLabel->font();
+        titleFont.setBold(true);
+        titleLabel->setFont(titleFont);
+        titleLabel->setStyleSheet(QStringLiteral("color: #ffffff; background: transparent; padding: 4px 6px;"));
+        m_panelLayout->addWidget(titleLabel);
+
+        const QStringList files = Preferences::instance().recentFileList();
+        if (files.isEmpty()) {
+            QLabel* emptyLabel = new QLabel(tr("No recent files"), m_panel);
+            emptyLabel->setStyleSheet(QStringLiteral("color: #9a9a9a; background: transparent; padding: 8px 6px;"));
+            m_panelLayout->addWidget(emptyLabel);
+        } else {
+            for (int i = 0; i < files.size() && i < Preferences::instance().maxRecentFiles(); ++i) {
+                const QString fileName = files[i];
+                QPushButton* button = new QPushButton(
+                    tr("%1 %2").arg(i + 1).arg(AndroidPlatformBridge::displayName(fileName)), m_panel);
+                button->setMinimumHeight(44);
+                button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+                button->setStyleSheet(QStringLiteral(
+                    "QPushButton { color: #ffffff; background: transparent; border: none; text-align: left; padding: 8px 10px; }"
+                    "QPushButton:hover { background-color: rgba(255, 255, 255, 20); }"));
+                button->installEventFilter(this);
+                connect(button, &QPushButton::clicked, this, [this, fileName]() {
+                    hide();
+                    if (m_window)
+                        m_window->openRecentFile(fileName);
+                });
+                m_panelLayout->addWidget(button);
+            }
+        }
+        setGeometry(parentWidget()->rect());
+        show();
+        raise();
+        setFocus();
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::KeyPress) {
+            QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
+            if (keyEvent->key() == Qt::Key_Back || keyEvent->key() == Qt::Key_Escape) {
+                hide();
+                return true;
+            }
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (event->key() == Qt::Key_Back || event->key() == Qt::Key_Escape) {
+            hide();
+            return;
+        }
+        QWidget::keyPressEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        Q_UNUSED(event);
+        hide();
+    }
+
+private:
+    void clearItems()
+    {
+        while (QLayoutItem* item = m_panelLayout->takeAt(0)) {
+            if (QWidget* widget = item->widget()) {
+                widget->hide();
+                widget->deleteLater();
+            }
+            delete item;
+        }
+    }
+
+    DocumentWindow* m_window = nullptr;
+    QFrame* m_panel = nullptr;
+    QVBoxLayout* m_panelLayout = nullptr;
+};
+#endif
 
 TurnaroundOverlayWidget::TurnaroundOverlayWidget(QWidget* parent, DocumentWindow* window)
     : QWidget(parent)
@@ -85,11 +213,13 @@ TurnaroundOverlayWidget::TurnaroundOverlayWidget(QWidget* parent, DocumentWindow
 
     QToolButton* startButton = createOverlayButton(tr("Start"), startIcon);
     QToolButton* openButton = createOverlayButton(tr("Open"), openIcon);
+#if !defined(Q_OS_ANDROID)
     QMenu* openRecentFileMenu = new QMenu;
     openRecentFileMenu->setStyleSheet(QString()
         + "QMenu { color: white; background-color: " + Theme::altDarkBackground.name() + "; }"
         + "QMenu::item { padding: 4px 16px; }"
         + "QMenu::item:selected { color: " + Theme::red.name() + "; }");
+#endif
 
     QVariantMap recentIconOptions;
     recentIconOptions.insert("color", Theme::blue.name());
@@ -113,9 +243,16 @@ TurnaroundOverlayWidget::TurnaroundOverlayWidget(QWidget* parent, DocumentWindow
         + " text-align: left;"
         + "}"
         + "QToolButton:hover { background-color: rgba(255, 255, 255, 0.04); }");
+#if defined(Q_OS_ANDROID)
+    m_recentFilesOverlay = new RecentFilesOverlay(this, window);
+    connect(recentButton, &QToolButton::clicked, this, [this, recentButton]() {
+        static_cast<RecentFilesOverlay*>(m_recentFilesOverlay)->showFor(recentButton);
+    });
+#else
     connect(recentButton, &QToolButton::clicked, this, [openRecentFileMenu, recentButton]() {
         openRecentFileMenu->popup(recentButton->mapToGlobal(QPoint(0, recentButton->height())));
     });
+#endif
 
     QWidget* openGroup = new QWidget(this);
     QHBoxLayout* openGroupLayout = new QHBoxLayout(openGroup);
@@ -124,6 +261,7 @@ TurnaroundOverlayWidget::TurnaroundOverlayWidget(QWidget* parent, DocumentWindow
     openGroupLayout->addWidget(openButton, 1);
     openGroupLayout->addWidget(recentButton, 0);
 
+#if !defined(Q_OS_ANDROID)
     connect(openRecentFileMenu, &QMenu::aboutToShow, this, [=]() {
         openRecentFileMenu->clear();
         const QStringList files = Preferences::instance().recentFileList();
@@ -141,6 +279,7 @@ TurnaroundOverlayWidget::TurnaroundOverlayWidget(QWidget* parent, DocumentWindow
             openRecentFileMenu->addAction(action);
         }
     });
+#endif
     QToolButton* donateButton = createOverlayButton(tr("Donate"), donateIcon);
     connect(donateButton, &QToolButton::clicked, this, [=]() {
         QDesktopServices::openUrl(QUrl("https://fund.dust3d.org"));

@@ -503,7 +503,7 @@ DocumentWindow::DocumentWindow()
     for (int i = 0; i < Preferences::instance().maxRecentFiles(); ++i) {
         QAction* action = new QAction(this);
         action->setVisible(false);
-        connect(action, &QAction::triggered, this, &DocumentWindow::openRecentFile, Qt::QueuedConnection);
+        connect(action, &QAction::triggered, this, [this, action]() { openRecentFile(action->data().toString()); }, Qt::QueuedConnection);
         m_recentFileActions.push_back(action);
         m_fileMenu->addAction(action);
     }
@@ -2972,6 +2972,13 @@ void DocumentWindow::initializeShortcuts()
 
 void DocumentWindow::openRecentFile()
 {
+    QAction* action = qobject_cast<QAction*>(sender());
+    if (action)
+        openRecentFile(action->data().toString());
+}
+
+void DocumentWindow::openRecentFile(const QString& fileName)
+{
 #if defined(Q_OS_WASM)
 #else
     if (!m_documentSaved) {
@@ -2984,15 +2991,13 @@ void DocumentWindow::openRecentFile()
             return;
     }
 #endif
-    QAction* action = qobject_cast<QAction*>(sender());
-    if (action) {
-        QString fileName = action->data().toString();
+    if (fileName.isEmpty())
+        return;
 #if defined(Q_OS_ANDROID)
-        openPathAs(fileName, AndroidPlatformBridge::displayName(fileName));
+    openPathAs(fileName, AndroidPlatformBridge::displayName(fileName));
 #else
-        openPathAs(fileName, fileName);
+    openPathAs(fileName, fileName);
 #endif
-    }
 }
 
 void DocumentWindow::updateRecentFileActions()
