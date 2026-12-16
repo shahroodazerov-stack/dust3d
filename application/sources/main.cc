@@ -5,10 +5,36 @@
 #include <QApplication>
 #include <QDebug>
 #include <QFile>
+#include <QKeyEvent>
 #include <QSurfaceFormat>
 #include <cstdio>
 #include <dust3d/base/string.h>
 #include <iostream>
+
+#if defined(Q_OS_ANDROID)
+// Qt turns an unhandled Back key release into a window close request. When a
+// popup menu or combo popup is open, Back must dismiss that popup instead of
+// closing the document window underneath it.
+class AndroidBackKeyFilter : public QObject {
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        Q_UNUSED(watched);
+        if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
+            return false;
+        QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
+        if (keyEvent->key() != Qt::Key_Back)
+            return false;
+        QWidget* popup = QApplication::activePopupWidget();
+        if (!popup)
+            return false;
+        if (event->type() == QEvent::KeyPress)
+            popup->close();
+        event->accept();
+        return true;
+    }
+};
+#endif
 
 static QApplication* g_app = nullptr;
 static std::vector<DocumentWindow*> g_windowList;
@@ -81,6 +107,9 @@ int main(int argc, char* argv[])
 #endif
 
     g_app = new QApplication(argc, argv);
+#if defined(Q_OS_ANDROID)
+    g_app->installEventFilter(new AndroidBackKeyFilter);
+#endif
 
     Theme::initialize();
 
