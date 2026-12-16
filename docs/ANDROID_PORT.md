@@ -1,9 +1,10 @@
 # Dust3D Android Port — Engineering Design
 
 Status: **implementation complete; cross-build, APK packaging, static APK
-verification, shader validation and parity gates pass; device smoke (G8) and
-desktop CI (G7) pending** (see `docs/FACTORY_STATUS.md`). This document
-describes how the desktop Qt 6
+verification, shader validation and parity gates pass; core flows verified on
+an x86_64 Android 11 (API 30) emulator with SwiftShader GLES 3.0; real arm64
+device smoke (G8) and desktop CI (G7) pending** (see
+`docs/FACTORY_STATUS.md`). This document describes how the desktop Qt 6
 application runs on Android with full feature parity, and how to test it.
 
 ## 1. Goal and constraints
@@ -14,11 +15,13 @@ application runs on Android with full feature parity, and how to test it.
 - **Target**: Android `arm64-v8a`, OpenGL ES 3.0 (GLSL ES 3.00), minSdk 23,
   targetSdk 34, package `org.dust3d.app`, activity
   `org.dust3d.app.Dust3DActivity`.
-- **Hard constraints in the sandbox**: no Android emulator/device, 2 CPUs /
-  3.8 GB RAM, no root. Therefore verification is split into what is proven here
-  (cross-compile, APK packaging, static APK verification, shader validation,
-  source parity gates) and what needs a real device/emulator (touch latency,
-  picker flows, GPU drivers). The split is explicit in `docs/FEATURE_PARITY.md`.
+- **Verification split in the sandbox**: cross-compile, APK packaging, static
+  APK verification, shader validation and source parity gates prove the build.
+  A software-GPU x86_64 Android 11 (API 30) emulator was used for the runtime
+  smoke pass on 2026-12-16 (workspace-local test AVD, not committed). Real
+  arm64 hardware checks remain for vendor GPU drivers, multi-touch gestures,
+  audio output and Android 13+ Back paths. The split is explicit in
+  `docs/FEATURE_PARITY.md`.
 
 ## 2. Toolchain
 
@@ -116,6 +119,25 @@ on any GLES context.
   bindings are standard ES 3.0 (`QOpenGLFunctions` subset used by the app).
 - **Shader caching**: desktop GLSL 330/110/geom files remain untouched and
   selected only when `isCoreProfile()` is true (desktop).
+- **QOpenGLWidget compositing (Android)**: `SceneWidget`, `ModelWidget` and
+  `WorldWidget` request `samples=0` on Android. With `samples=4`, the
+  multisampled FBO rendered correctly (magenta clear read back as
+  `255,0,255,255`) but the resolved texture stayed empty on GLES SwiftShader,
+  so Qt's RHI compositor drew nothing. Single-sampled rendering fixed the
+  welcome preview and the main 3D canvas. `SceneWidget` also sets
+  `WA_AlwaysStackOnTop` on Android so the preview draws above the styled
+  translucent overlay card; `ModelWidget` already used that attribute.
+- **Message boxes (Android)**: `application/sources/message_box.h` replaces
+  window-based `QMessageBox::exec()` with an in-window dimmed scrim and
+  centered panel (`Yes`/`No`/`OK`/`Cancel`, default focus, Back = negative
+  button). Qt temporarily lowers styled dialog windows on Android, so touches
+  meant for a separate `QMessageBox` window went to the window underneath;
+  the in-window overlay receives touch through the normal widget hit test.
+- **Back key with popup menus (Android)**: `AndroidBackKeyFilter` in `main.cc`
+  catches `Qt::Key_Back` while `QApplication::activePopupWidget()` is set and
+  closes the menu/combo popup on the press, so Back does not bubble up to Qt's
+  unhandled-Back window close path. With no popup open, Back still reaches
+  `DocumentWindow::closeEvent` (unsaved-changes prompt or quit).
 
 ### 4.4 Shader validation
 
@@ -169,9 +191,10 @@ they do not steal touches.
   docks start hidden so the 3D canvas gets the full width; they are reopened
   from the `Window` menu and can be closed again with the dock close button.
   The turnaround shortcut overlay is clamped to the window width so it fits
-  narrow screens. Comfort of the desktop-sized side panels on a phone is still
-  a device UX review item, not a removed feature (`docs/FEATURE_PARITY.md`
-  marks "Phone layout" as device check).
+  narrow screens. Verified on the 360x640 dp emulator: docks start hidden,
+  `Window > Bones` opens the dock beside a rendering 3D canvas, and the
+  turnaround overlay fits the screen. Comfort of the desktop-sized side panels
+  on larger content is still a device UX review item.
 - Text input uses the Android soft keyboard (`adjustResize`); verify import
   dialogs and numeric fields on a device.
 
@@ -218,12 +241,23 @@ intents.
 
 ### 6.1 Device checks for storage
 
-- Picker round-trip: open a `.ds3` from Downloads/Drive; save-as to a new
-  folder; confirm `content://` URIs survive the process (persistable grant).
-- Export `.obj` -> folder with `.mtl` + texture; GLB+WAV folder export.
+Verified on the x86_64 API 30 emulator (Downloads provider, `/sdcard/Download`):
+
+- [x] Open a `.ds3` via DocumentsUI picker from the welcome `Open` button; the
+      saved model (cube, node, front/side reference images) restored.
+- [x] Save As via SAF create-document picker wrote `Untitled.ds3` (20,892 B).
+- [x] Export OBJ wrote `Untitled.obj` (803 B), GLB wrote `Untitled.glb` (79,292 B,
+      chunks logged by `glb_file.cc`), FBX wrote `Untitled.fbx` (104,482 B).
+- [x] Front and side turnaround images picked via SAF into the editor and
+      applied with `Use Image`.
+
+Still device-only checks:
+
+- Export `.obj` -> folder with `.mtl` + texture; GLB+WAV / FBX+WAV folder
+  picker export (uses the tree-URI bridge).
 - Large files (>50 MB) streaming and cancellation behavior.
-- Confirm Qt's Download provider URI naming does not strip `.ds3` suffix; the
-  bridge falls back to `displayName()` when the suffix is missing.
+- Persistable `content://` grant survival across process restart and
+  third-party providers (Drive) whose URIs use non-suffix document IDs.
 
 ## 7. Android lifecycle and activity
 
@@ -247,6 +281,10 @@ intents.
   into `Qt::Key_Back`; if no widget accepts it, `QGuiApplication` calls
   `handleCloseEvent(window)` and `DocumentWindow::closeEvent` runs the
   unsaved-changes prompt.
+- Back behavior verified on the emulator: with unsaved changes, Back opens the
+  in-window discard prompt (No stays, Yes exits); with a popup menu open, Back
+  dismisses the popup and keeps the app (`AndroidBackKeyFilter`); with the
+  About window focused, Back closes that window and returns to the document.
 - `android:largeHeap="true"` and `hardwareAccelerated="true"`;
   `screenOrientation="fullSensor"`.
 - No permissions requested (no camera, microphone, storage, internet,
@@ -269,8 +307,8 @@ All files live in `application/android/` (`ANDROID_PACKAGE_SOURCE_DIR`):
 
 ## 9. QA strategy
 
-No Android emulator or device is available in the sandbox. The factory uses
-four layers, then a device pass:
+The factory uses five static layers, an emulator smoke pass (x86_64 API 30,
+SwiftShader software GPU), then a real-device pass:
 
 1. **Cross-compile gate** (`ci/android/build_apk.sh --lib-only`): NDK clang
    compiles and links `libdust3d_arm64-v8a.so` for `aarch64-linux-android23`.
@@ -283,11 +321,42 @@ four layers, then a device pass:
    wiring, ES shader coverage per program, qrc registration, manifest/package
    invariants, bridge wiring, permission policy.
 5. **Shader syntax gate** (`glslangValidator` on all `*_es.*`).
-6. **Device/emulator smoke checklist** (below) — must be executed on real
-   hardware or an emulator by a person/CI device farm before claiming runtime
-   verification.
+6. **Emulator smoke pass** — x86_64 API 30 AVD (`hw.gpu.mode=swiftshader`,
+   2 GB guest RAM), x86_64 Qt 6.7.3 test APK
+   (`ANDROID_ABIS=x86_64`, same sources). Results below.
+7. **Real-device smoke checklist** — arm64 hardware / device farm for vendor
+   GPUs, multi-touch and audio.
 
-### Device smoke checklist
+### Emulator smoke results (2026-12-16, Android 11 API 30, SwiftShader GLES 3.0)
+
+- [x] Install and launch: dark themed main window, no EGL context crash;
+      About reports `OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)` and
+      `shader: OpenGL ES GLSL ES 3.00 core: false`.
+- [x] Welcome preview renders the animated creatures with QOpenGLWidget
+      (after disabling MSAA FBOs on Android).
+- [x] Turnaround editor: front + side images picked via SAF, compact phone
+      tabs, discard-changes prompt, `Use Image` applies reference images to
+      the canvas.
+- [x] Main 3D canvas renders the mesh (ModelWidget) with wireframe lines;
+      `Window > Bones` dock opens beside a still-rendering canvas; 3D view
+      drag orbits the camera.
+- [x] `View > Toggle Wireframe` toggles mesh edge lines; Edit / Help / File
+      menus render all items; `Help > About` shows live GL info and Back closes
+      it.
+- [x] Add node with `+` tool tap → mesh generated and cube rendered.
+- [x] Save As (`Untitled.ds3`), Export OBJ/GLB/FBX, then reopen `.ds3` via
+      welcome `Open` and restore cube + images.
+- [x] Unsaved-changes prompt on Back uses the in-window overlay; Yes exits,
+      tapping buttons works; Back dismisses an open popup menu instead of
+      closing the app.
+- [x] Immersive fullscreen (no status/navigation bars), 360x640 dp portrait.
+
+Not covered by the emulator pass (stay in the real-device checklist): two-finger
+pan/pinch/twist, long-press context menus, rig/animation/paint/UV workflows,
+GLB+WAV/FBX+WAV directory export, audio playback, soft keyboard input,
+rotation/background lifecycle, Android 13+ Back path and large-model memory.
+
+### Real-device smoke checklist
 
 - [ ] Install `adb install -r dust3d.apk`; first launch shows Dust3D icon,
       splash and dark themed main window (no crash on EGL context creation).
@@ -306,12 +375,11 @@ four layers, then a device pass:
       unwrap, bake preview images.
 - [ ] Export OBJ (`.obj` + `.mtl`), GLB, FBX, GLB+WAVs, FBX+WAVs to a SAF
       folder; reopen exported files.
-- [ ] Import Document, Save, Save As, recent files, unsaved-changes prompt on
-      Back (test both Android ≤12 and Android 13+ paths); process survives
-      rotation and background/foreground.
-- [ ] Phone portrait first launch: right-side docks start hidden, canvas fills
-      the width; `Window > Parts/Bones/Animations` reopens a dock and its close
-      button hides it again; turnaround overlay fits the screen.
+- [ ] Import Document, Save, recent files, persistable URIs across restart;
+      unsaved-changes prompt on Back (test both Android ≤12 and Android 13+
+      paths); process survives rotation and background/foreground.
+- [ ] Phone portrait and landscape/tablet: docks open/close from `Window`
+      menu; turnaround overlay fits.
 - [ ] No storage/camera/mic permission prompts; picker uses Android's
       DocumentsUI.
 - [ ] Large-model memory test (largeHeap; no OOM); export progress UI usable.
@@ -322,7 +390,9 @@ four layers, then a device pass:
 
 | Risk | Impact | Mitigation / owner |
 | --- | --- | --- |
-| No runtime device in sandbox | Runtime UI/GLES bugs can hide behind a green build | Device smoke checklist; keep parity status "Device check required" until run |
+| Real arm64 device not available | Vendor GPU drivers, multi-touch, audio and Android 13+ Back path are untested on hardware; emulator used SwiftShader GLES 3.0 | Emulator smoke passed (see §9); real-device checklist rows stay "Device check required" until run on arm64 hardware |
+| MSAA QOpenGLWidget FBOs | Multisampled FBO resolve produced an empty texture on GLES (emulator SwiftShader), hiding all QOpenGLWidget content | `samples=0` on Android in `SceneWidget`, `ModelWidget`, `WorldWidget`; verified on emulator. Revisit on device if MSAA quality is needed |
+| Qt Android dialog windows | Separate dialog windows (`QMessageBox`) did not receive touch taps on the emulator; popups swallowed Back | In-window `MessageBox` overlay + `AndroidBackKeyFilter` for popup dismissal; verified on emulator |
 | ES 3.0 lacks geometry shader | Wireframe uses thin lines instead of desktop thick lines | `monochrome_es.*` line path; acceptable parity, revisit with instanced quads if needed (gles-renderer) |
 | Qt 6.7 Android target is arm64-v8a only | No 32-bit ARM or x86_64 emulator APK in this build | Add ABIs by installing matching Qt kits; document as packaging option (android-build) |
 | Qt 6.7 content-URI edge cases (Download provider numeric IDs, suffix missing)` | Export/open filename handling | `AndroidPlatformBridge::displayName/completeBaseName`, device checks (android-platform) |

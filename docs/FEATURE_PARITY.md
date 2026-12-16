@@ -9,8 +9,13 @@ Status legend:
 
 - **Implemented** — Android mechanism exists in source and is covered by
   `check_parity.py` / compile gate G2; runtime APK gate noted in Verification.
+- **Verified (emulator)** — exercised end to end on the x86_64 Android 11
+  (API 30) emulator with SwiftShader GLES 3.0 during the 2026-12-16 smoke
+  pass; see `docs/ANDROID_PORT.md` §9 for what was observed. Real arm64 device
+  coverage is still tracked by G8.
 - **Device check required** — mechanism exists, but end-to-end behavior is only
-  observable on a real Android device/emulator (no emulator in this sandbox).
+  observable on a real Android device (no arm64 hardware in this sandbox, and
+  the emulator cannot exercise multi-touch or vendor GPU drivers).
 - **N/A** — desktop-only behavior that cannot exist on Android and is not part
   of the Android UI (must still work on desktop).
 - **Open** — missing or broken; must be closed before "done".
@@ -28,13 +33,13 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Feature | Desktop behavior | Android mechanism | Owner | Status | Verification |
 | --- | --- | --- | --- | --- | --- |
 | New Window | `File > New Window` (Ctrl+N) opens an empty document window | Same menu action; Android task keeps multiple windows (Qt single activity, Qt handles window stack); Back applies per-window close | platform | Implemented | G2, G4, G8 |
-| Open `.ds3` | `File > Open...` (Ctrl+O), native dialog | `AndroidPlatformBridge::openFile` → SAF picker (`All Files (*)`), returns `content://`; document parsed via `readFile` | platform | Implemented / Device check required | G2, G4, G8 |
+| Open `.ds3` | `File > Open...` (Ctrl+O), native dialog | `AndroidPlatformBridge::openFile` → SAF picker (`All Files (*)`), returns `content://`; document parsed via `readFile` | platform | Verified (emulator) | G2, G4, G8 |
 | Import Document | `File > Import Document...` merges another `.ds3` as a group | `AndroidPlatformBridge::openFile` + content-aware read/name helpers | platform | Implemented / Device check required | G2, G8 |
 | Save | `File > Save` (Ctrl+S); first save asks for path; overrides existing file | Saves to current `content://` target via `AndroidPlatformBridge::writeFile`; requests persistable write grant; Save As picker on first save | platform | Implemented / Device check required | G2, G4, G8 |
-| Save As | `File > Save As...` | `AndroidPlatformBridge::saveFile` → SAF create-document picker, then stream write | platform | Implemented / Device check required | G2, G8 |
+| Save As | `File > Save As...` | `AndroidPlatformBridge::saveFile` → SAF create-document picker, then stream write | platform | Verified (emulator) | G2, G8 |
 | Save All | `File > Save All` saves modified windows | Same; each window writes its own path/URI | platform | Implemented / Device check required | G2, G8 |
 | Recent files | File menu list of recent `.ds3` paths, clear entries | Stored via `QSettings`; entries are local paths or persisted SAF URIs; `displayName` shown; clear action unchanged | platform | Implemented / Device check required | G2, G8 |
-| Unsaved-changes guard | Prompt on close/new/open/quit if modified | Same `QMessageBox::question`; Back routes through Qt window-close handling on all versions (KeyEvent on ≤12, `onBackPressed` re-dispatch on 13+, `enableOnBackInvokedCallback=false`) | package / platform | Implemented / Device check required | G2, G8 |
+| Unsaved-changes guard | Prompt on close/new/open/quit if modified | `MessageBox` in-window dimmed overlay (touch reaches buttons); Back routes through Qt window-close handling on all versions (KeyEvent on ≤12, `onBackPressed` re-dispatch on 13+, `enableOnBackInvokedCallback=false`) | package / platform | Verified (emulator) | G2, G8 |
 | Reopen after app restart | Recent file paths/`content://` URIs remain usable | `requestPersistableWriteAccess` calls `takePersistableUriPermission` for picked URIs | platform | Device check required | G8 |
 | Drag & drop `.ds3`/image files | Drop on window opens/imports/turnaround | Not available for touch; pointer/DeX drag-and-drop still handled by existing code (`setAcceptDrops(true)`) | platform | N/A (touch) / Implemented (pointer) | G2, G8 |
 | Quit | `File > Quit` (Ctrl+Q) with async work shutdown | Menu action; unaccepted Back closes the window through Qt's close path with the unsaved-changes prompt; background workers are cancelled on last-window close | platform / package | Implemented / Device check required | G2, G8 |
@@ -43,9 +48,9 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 
 | Feature | Desktop behavior | Android mechanism | Owner | Status | Verification |
 | --- | --- | --- | --- | --- | --- |
-| Export OBJ | `Export as OBJ...` writes `.obj` + `.mtl` | Staged in app cache, then `AndroidPlatformBridge::saveFile` + `copyLocalFileToPath` for both files | platform | Implemented / Device check required | G2, G8 |
-| Export GLB | `Export as GLB...` writes binary glTF | Staged in cache, then SAF create-document + copy | platform | Implemented / Device check required | G2, G8 |
-| Export FBX | `Export as FBX...` writes binary FBX | Staged in cache, then SAF create-document + copy | platform | Implemented / Device check required | G2, G8 |
+| Export OBJ | `Export as OBJ...` writes `.obj` + `.mtl` | Staged in app cache, then `AndroidPlatformBridge::saveFile` + `copyLocalFileToPath` for both files | platform | Verified (emulator) | G2, G8 |
+| Export GLB | `Export as GLB...` writes binary glTF | Staged in cache, then SAF create-document + copy | platform | Verified (emulator) | G2, G8 |
+| Export FBX | `Export as FBX...` writes binary FBX | Staged in cache, then SAF create-document + copy | platform | Verified (emulator) | G2, G8 |
 | Export GLB and WAVs | Pick directory; writes `.glb` + per-clip `.wav` files | `AndroidPlatformBridge::selectDirectory` (SAF tree picker) + `copyDirectoryContentsToPath`; `completeBaseName` handles content URI names | platform | Implemented / Device check required | G2, G8 |
 | Export FBX and WAVs | Pick directory; writes `.fbx` + `.wav` files | Same directory export bridge | platform | Implemented / Device check required | G2, G8 |
 | Export progress | `ExportProgressWidget` modal with progress | Same widget; export runs on worker threads; screen kept awake by activity flag | platform / package | Implemented | G2, G8 |
@@ -58,18 +63,18 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 
 | Feature | Desktop behavior | Android mechanism | Owner | Status | Verification |
 | --- | --- | --- | --- | --- | --- |
-| 3D viewport rendering | OpenGL 3.3 core model/scene/world views with textures, PBR-style lighting, shadow map, outline | GLES 3.0 context; `*_es` shaders (model, monochrome, scene_model, scene_ground, scene_outline, shadow_map, world_model, world_ground) | gles | Implemented | G2, G4, G6, G8 |
-| Camera orbit | Left-drag on canvas; keyboard modifiers change behavior | One-finger drag via `TouchGestureHelper` → `touchOrbit`; two-finger twist also orbits | input | Implemented / Device check required | G2, G8 |
+| 3D viewport rendering | OpenGL 3.3 core model/scene/world views with textures, PBR-style lighting, shadow map, outline | GLES 3.0 context; `*_es` shaders (model, monochrome, scene_model, scene_ground, scene_outline, shadow_map, world_model, world_ground); single-sampled FBOs on Android (MSAA resolve fixed) | gles | Verified (emulator) | G2, G4, G6, G8 |
+| Camera orbit | Left-drag on canvas; keyboard modifiers change behavior | One-finger drag via `TouchGestureHelper` → `touchOrbit`; two-finger twist also orbits | input | Verified (emulator: one-finger orbit) / Device check required (two-finger) | G2, G8 |
 | Camera pan | Shift+left-drag / middle-drag; Alt+drag moves view | Two-finger drag → `touchPan` | input | Implemented / Device check required | G2, G8 |
 | Camera zoom | Mouse wheel; pinch on touch | Pinch → zoom steps (`handleTouchPinch`); mouse wheel unchanged | input | Implemented / Device check required | G2, G8 |
-| Node/edge/face editing on canvas | Pointer/radius/X/Y/Z toolbar tools, add/move/scale/rotate nodes, faces, edges; mouse hover previews | Single-finger touch replays press/hover/move/release/click into existing canvas mouse handlers; toolbar buttons unchanged | input | Implemented / Device check required | G2, G8 |
+| Node/edge/face editing on canvas | Pointer/radius/X/Y/Z toolbar tools, add/move/scale/rotate nodes, faces, edges; mouse hover previews | Single-finger touch replays press/hover/move/release/click into existing canvas mouse handlers; toolbar buttons unchanged | input | Verified (emulator: add node) / Device check required (move/scale/rotate) | G2, G8 |
 | Selection (click, box, add/remove with Ctrl) | Mouse click/box selection | Tap selects; drag selects/moves as mouse; double-tap activates; multi-select via long-press menu where provided | input | Implemented / Device check required | G2, G8 |
 | Context menus (canvas, parts, bones) | Right-click menus | Long-press (600 ms) sends synthetic context-menu event at finger | input | Implemented / Device check required | G2, G8 |
 | Undo / Redo | Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y, Edit menu | Menu actions + `SkeletonGraphicsWidget` shortcuts; touch users use Edit menu | input / platform | Implemented | G2, G8 |
 | Cut / Copy / Paste / Delete | Ctrl+X/C/V, Del; Edit menu | Same actions (Edit menu) and internal clipboard; text clipboard uses Qt | input / platform | Implemented | G2, G8 |
 | Select All | Ctrl+A; Edit menu | Edit menu action | input / platform | Implemented | G2, G8 |
 | Add Human Head | Edit menu inserts built-in `human_head.glb` | Same action; GLB embedded in qrc, read via `QFile(":/resources/human_head.glb")` | platform | Implemented | G2, G8 |
-| Toggle Wireframe | View menu / `W` | Menu action / hardware keyboard; GLES `monochrome_es` line program (see design §4.3) | gles / input | Implemented / Device check required | G2, G4, G8 |
+| Toggle Wireframe | View menu / `W` | Menu action / hardware keyboard; GLES `monochrome_es` line program (see design §4.3) | gles / input | Verified (emulator) | G2, G4, G8 |
 | Toggle Rotation | View menu / `R` animates turntable | Same timer/rendering | input | Implemented | G2, G8 |
 | Toggle Color | View menu switches render colour mode | Same shader/uniforms | input / gles | Implemented | G2, G8 |
 | Texture Size | View > Texture Size (Default, 256, 512, 1024, 2048, 4096) | Same menu; atlas generation is CPU-side | platform | Implemented | G2, G8 |
@@ -106,7 +111,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Component breadcrumb | Navigate nested parts | Same widget | input | Implemented | G2, G8 |
 | Mesh generation | Background worker generates mesh/UV atlas; mtime/progress spinners | Same threads; QtWaitingSpinner; large heap; keep-screen-on | platform / package | Implemented / Device check required | G2, G8 |
 | Wrap modifier quad remesh | AutoRemesher core (Eigen) | Cross-compiled for arm64; same algorithms | build | Implemented | G2, G8 |
-| Turnaround background image | `Change Background Image...`, `Erase Background Image`, editor crop | `AndroidPlatformBridge::openFile/loadImage`; editor dialogs use bridge | platform | Implemented / Device check required | G2, G8 |
+| Turnaround background image | `Change Background Image...`, `Erase Background Image`, editor crop | `AndroidPlatformBridge::openFile/loadImage`; editor dialogs use bridge | platform | Verified (emulator: front+side pick, crop, Use Image, discard prompt) | G2, G8 |
 
 ## 5. Rigging and bones
 
@@ -149,14 +154,14 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 
 | Feature | Desktop behavior | Android mechanism | Owner | Status | Verification |
 | --- | --- | --- | --- | --- | --- |
-| Docks (Parts/Bones/Animations) | `Window` menu toggles, dockable panels | QDockWidget tabs on Android; start hidden on phone-width screens (<600 dp) and reopen from `Window` menu; close button hides again | platform / lead | Implemented / Device check required | G2, G8 |
+| Docks (Parts/Bones/Animations) | `Window` menu toggles, dockable panels | QDockWidget tabs on Android; start hidden on phone-width screens (<600 dp) and reopen from `Window` menu; close button hides again | platform / lead | Verified (emulator: Bones dock) / Device check required (Parts/Animations) | G2, G8 |
 | Dialogs menu | Lists open non-modal dialogs | Same | platform | Implemented | G2, G8 |
 | Debug log dialog | `Window > Debug` opens `LogBrowserDialog`, log file in home dir | Log path under standard/home dir on Android; SAF save; content-aware read | platform | Implemented / Device check required | G2, G8 |
 | Replay Steps window | `Window > Replay Steps` re-executes workflow steps | Same widgets; functions CPU-side | platform | Implemented | G2, G8 |
-| About dialog | `Help > About` with version/links | Same dialog; ES/GL info from live context | gles / platform | Implemented | G2, G8 |
+| About dialog | `Help > About` with version/links | Same dialog; ES/GL info from live context | gles / platform | Verified (emulator: shows GLES 3.0 live info; Back closes) | G2, G8 |
 | Links (Homepage, Issues, Donate, Contributors, Supporters, Acknowledgements) | `QDesktopServices::openUrl` opens browser | Android Intent via Qt; no INTERNET permission needed in app | platform | Implemented / Device check required | G2, G8 |
 | Keyboard shortcuts help | `Help > Keyboard Shortcuts...` | Same dialog; hardware keyboards work | platform | Implemented | G2, G8 |
-| Menu bar access on touch | Desktop menu bar | Qt Widgets menu bar on Android; tap opens menus; verify ergonomics on phone | package / input | Implemented / Device check required | G8 |
+| Menu bar access on touch | Desktop menu bar | Qt Widgets menu bar on Android (non-native on Android); tap opens File/Edit/View/Window/Help menus; Back dismisses an open popup | package / input | Verified (emulator) | G8 |
 
 ## 9. Settings, input and platform integration
 
@@ -165,9 +170,9 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Preferences | `Preferences::instance()` via `QSettings` (recent files, geometry, etc.) | `QSettings` on Android (INI in app data/shared prefs) | platform | Implemented / Device check required | G2, G8 |
 | Settings window geometry/state save/restore | `saveGeometry`/`restoreGeometry` | Same; rotation/resizes handled by Qt | platform | Implemented / Device check required | G8 |
 | Soft keyboard for text fields | Hardware keyboard | Android IME with `adjustResize|stateHidden`; numeric spin boxes | package / platform | Device check required | G8 |
-| Immersive fullscreen | Desktop window frame | Sticky immersive bars hidden/revealed by edge swipe | package | Implemented / Device check required | G2, G8 |
+| Immersive fullscreen | Desktop window frame | Sticky immersive bars hidden/revealed by edge swipe | package | Verified (emulator) | G2, G8 |
 | Screen stays on during long jobs | Desktop always on | `FLAG_KEEP_SCREEN_ON` in `Dust3DActivity` | package | Implemented / Device check required | G2, G8 |
-| Back button | N/A (Esc closes overlays) | `enableOnBackInvokedCallback=false`; `Dust3DActivity.onBackPressed` re-dispatches KEYCODE_BACK to Qt on Android 13+; unaccepted Back reaches `handleCloseEvent` → unsaved prompt | package / lead | Implemented / Device check required | G2, G8 |
+| Back button | N/A (Esc closes overlays) | `enableOnBackInvokedCallback=false`; `Dust3DActivity.onBackPressed` re-dispatches KEYCODE_BACK to Qt on Android 13+; unaccepted Back reaches `handleCloseEvent` → unsaved prompt; `AndroidBackKeyFilter` closes an open popup menu first | package / lead | Verified (emulator: unsaved prompt, menu dismiss, About close) | G2, G8 |
 | Rotation | Desktop resizable window | `configChanges` prevents recreate; Qt resizes widgets; layouts adapt | package | Device check required | G8 |
 | App icon, splash, dark theme | Desktop icon/window theme | Adaptive/legacy/round/monochrome icons, splash drawable, dark Material theme matching `theme.cc` | package | Implemented | G2, G4 |
 | App label & version | Dust3D 1.1.7 | Manifest label `@string/app_name` = Dust3D; versionName 1.1.7, versionCode 10107 | package / build | Implemented | G4 |
@@ -176,7 +181,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Large memory models | Desktop RAM | `android:largeHeap="true"`; no leak regressions | package | Device check required | G8 |
 | Multi-touch gestures | Mouse + wheel + modifiers | `TouchGestureHelper` (tap, double tap, long press, drag, two-finger pan/pinch/twist) | input | Implemented / Device check required | G2, G8 |
 | Mouse / hardware keyboard | Full desktop input | Still works where pointer/keyboard attached (DeX, tablets, emulators) | input | Device check required | G8 |
-| Phone/tablet layout ergonomics | Desktop window sizes | Resizable widgets; right docks auto-hidden below 600 dp; turnaround overlay clamped to window width; no feature removed | input / lead | Implemented / Device check required | G2, G8 |
+| Phone/tablet layout ergonomics | Desktop window sizes | Resizable widgets; right docks auto-hidden below 600 dp; turnaround overlay clamped to window width; no feature removed | input / lead | Verified (emulator 360x640 dp portrait) / Device check required (tablet/landscape) | G2, G8 |
 
 ## 10. Android platform gaps and honest trade-offs
 
