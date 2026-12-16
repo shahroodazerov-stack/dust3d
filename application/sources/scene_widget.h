@@ -183,6 +183,11 @@ private:
 
     void initializeShadowFBO();
     void cleanupShadowFBO();
+    void setupTouchGestures();
+    void touchOrbit(float dx, float dy);
+    void touchPan(float dx, float dy);
+    void handleTouchPinch(float scaleFactor);
+    float m_touchPinchAccumulator = 0.0f;
     void updateProjectionMatrix();
     void normalizeAngle(int& angle);
     void drawShadowPass();

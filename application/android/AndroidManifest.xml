@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.dust3d.app"
+    android:installLocation="auto"
+    android:versionCode="-- %%INSERT_VERSION_CODE%% --"
+    android:versionName="-- %%INSERT_VERSION_NAME%% --">
+    <!--
+      Permissions are intentionally empty and the androiddeployqt %%INSERT_PERMISSIONS /
+      %%INSERT_FEATURES placeholders are omitted on purpose: Qt's dependency files declare
+      blanket permissions (CAMERA, RECORD_AUDIO, BLUETOOTH, INTERNET, WRITE_EXTERNAL_STORAGE)
+      that Dust3D does not use. File access goes through the Storage Access Framework.
+    -->
+
+    <!-- Dust3D's viewports use OpenGL ES 3.0 shaders (GLSL ES 3.00). -->
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+
+    <supports-screens
+        android:anyDensity="true"
+        android:largeScreens="true"
+        android:normalScreens="true"
+        android:smallScreens="true" />
+
+    <application
+        android:name="org.qtproject.qt.android.bindings.QtApplication"
+        android:allowBackup="true"
+        android:fullBackupOnly="false"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:resizeableActivity="true"
+        android:enableOnBackInvokedCallback="false"
+        android:theme="@style/AppTheme">
+        <activity
+            android:name="org.dust3d.app.Dust3DActivity"
+            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="fullSensor"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+
+            <meta-data
+                android:name="android.app.arguments"
+                android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+
+            <!-- Qt's in-app splash screen: full-screen drawable, hidden once Qt renders. -->
+            <meta-data
+                android:name="android.app.splash_screen_drawable"
+                android:resource="@drawable/splash_screen" />
+            <meta-data
+                android:name="android.app.splash_screen_sticky"
+                android:value="false" />
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.qtprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/qtprovider_paths" />
+        </provider>
+    </application>
+</manifest>

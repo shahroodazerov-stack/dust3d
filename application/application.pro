@@ -69,6 +69,19 @@ unix:!macx {
     PLATFORM = "Linux"
 }
 
+# Android (Qt for Android, one shared library per ABI packaged by androiddeployqt).
+# Keep this block after the unix:!macx scopes above so PLATFORM is overridden.
+android {
+    PLATFORM = "Android"
+
+    ANDROID_ABIS = arm64-v8a
+    ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android
+    ANDROID_MIN_SDK_VERSION = 23
+    # 1.1.7 -> 10107 (major * 10000 + minor * 100 + patch)
+    ANDROID_VERSION_NAME = $$HUMAN_VERSION
+    ANDROID_VERSION_CODE = 10107
+}
+
 DEFINES += "PROJECT_DEFINED_APP_COMPANY=\"\\\"$$QMAKE_TARGET_COMPANY\\\"\""
 DEFINES += "PROJECT_DEFINED_APP_NAME=\"\\\"$$QMAKE_TARGET_PRODUCT\\\"\""
 DEFINES += "PROJECT_DEFINED_APP_VER=\"\\\"$$VERSION\\\"\""
@@ -707,6 +720,21 @@ SOURCES += ../third_party/GuigueDevillers03/tri_tri_intersect.c
 win32 {
     LIBS += -luser32
     LIBS += -lopengl32
+}
+
+# Android platform helpers. Guarded with exists() so the project still configures
+# while a workstream is adding the files, and desktop builds never depend on them.
+android {
+    exists($$PWD/sources/android_platform_bridge.cc) {
+        HEADERS += sources/android_platform_bridge.h
+        SOURCES += sources/android_platform_bridge.cc
+    }
+}
+
+# Touch helpers are plain Qt code and are built on every platform once present.
+exists($$PWD/sources/touch_gesture_helper.cc) {
+    HEADERS += sources/touch_gesture_helper.h
+    SOURCES += sources/touch_gesture_helper.cc
 }
 
 HEADERS += sources/background_task_group.h

@@ -1,4 +1,5 @@
 #include "animation_manage_widget.h"
+#include "android_platform_bridge.h"
 #include "animation_parameter_table.h"
 #include "document.h"
 #include "monochrome_mesh.h"
@@ -1137,6 +1138,23 @@ void AnimationManageWidget::onExportAudioClicked()
         return;
     }
 
+#if defined(Q_OS_ANDROID)
+    const QString fileName = AndroidPlatformBridge::saveFile(this,
+        tr("Export Sound Effect"),
+        tr("sound-effect.wav"),
+        tr("WAV Audio (*.wav)"));
+    if (fileName.isEmpty())
+        return;
+
+    auto wavData = dust3d::SoundGenerator::encodeWav(m_soundData);
+    const QByteArray bytes(reinterpret_cast<const char*>(wavData.data()), static_cast<qsizetype>(wavData.size()));
+    if (!AndroidPlatformBridge::writeFile(fileName, bytes)) {
+        qWarning() << "Failed to write exported audio:" << fileName;
+        return;
+    }
+
+    qDebug() << "Exported audio to:" << AndroidPlatformBridge::displayName(fileName);
+#else
     QString fileName = QFileDialog::getSaveFileName(this,
         tr("Export Sound Effect"),
         QString(),
@@ -1159,4 +1177,5 @@ void AnimationManageWidget::onExportAudioClicked()
     file.close();
 
     qDebug() << "Exported audio to:" << fileName;
+#endif
 }

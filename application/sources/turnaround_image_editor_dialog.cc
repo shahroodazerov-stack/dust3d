@@ -1,4 +1,5 @@
 #include "turnaround_image_editor_dialog.h"
+#include "android_platform_bridge.h"
 #include "theme.h"
 #include <QBoxLayout>
 #include <QCursor>
@@ -674,10 +675,16 @@ void TurnaroundImageEditorDialog::reject()
 
 void TurnaroundImageEditorDialog::onReloadFrontImage()
 {
+#if defined(Q_OS_ANDROID)
+    QString fileName = AndroidPlatformBridge::openFile(this,
+        tr("Reload Front Image"),
+        tr("Image Files (*.png *.jpg *.jpeg *.bmp)"));
+#else
     QString fileName = QFileDialog::getOpenFileName(this,
         tr("Reload Front Image"),
         QString(),
         tr("Image Files (*.png *.jpg *.jpeg *.bmp)"));
+#endif
     if (fileName.isEmpty())
         return;
 
@@ -697,10 +704,16 @@ void TurnaroundImageEditorDialog::onReloadFrontImage()
 
 void TurnaroundImageEditorDialog::onReloadSideImage()
 {
+#if defined(Q_OS_ANDROID)
+    QString fileName = AndroidPlatformBridge::openFile(this,
+        tr("Reload Side Image"),
+        tr("Image Files (*.png *.jpg *.jpeg *.bmp)"));
+#else
     QString fileName = QFileDialog::getOpenFileName(this,
         tr("Reload Side Image"),
         QString(),
         tr("Image Files (*.png *.jpg *.jpeg *.bmp)"));
+#endif
     if (fileName.isEmpty())
         return;
 
@@ -1048,7 +1061,16 @@ void TurnaroundImageEditorDialog::generatePreviewImageSynchronously()
 
 bool TurnaroundImageEditorDialog::loadImageFromFile(const QString& fileName, QImage& output, QRect& cropRect)
 {
-    QImage image(fileName);
+    QImage image;
+#if defined(Q_OS_ANDROID)
+    if (AndroidPlatformBridge::isContentUri(fileName)) {
+        if (!AndroidPlatformBridge::loadImage(fileName, &image))
+            return false;
+    } else
+#endif
+    {
+        image = QImage(fileName);
+    }
     if (image.isNull())
         return false;
     output = image;

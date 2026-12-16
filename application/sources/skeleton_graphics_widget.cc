@@ -4,6 +4,7 @@
 #include "skeleton_graphics_origin_item.h"
 #include "skeleton_graphics_selection_item.h"
 #include "theme.h"
+#include "touch_gesture_helper.h"
 #include <QApplication>
 #include <QBitmap>
 #include <QDebug>
@@ -78,6 +79,8 @@ SkeletonGraphicsWidget::SkeletonGraphicsWidget(const Document* document)
     connect(this, &SkeletonGraphicsWidget::customContextMenuRequested, this, &SkeletonGraphicsWidget::showContextMenu);
 
     setAcceptDrops(true);
+
+    setupTouchGestures();
 }
 
 SkeletonGraphicsWidget::~SkeletonGraphicsWidget()
@@ -895,6 +898,57 @@ void SkeletonGraphicsWidget::editModeChanged()
         }
         m_addFromNodeItem = choosenNodeItem;
     }
+}
+
+void SkeletonGraphicsWidget::setupTouchGestures()
+{
+    // QAbstractScrollArea grabs a PanGesture on its viewport; drop it so touch events go
+    // straight to the helper instead of also scrolling the hidden scroll bars.
+    viewport()->ungrabGesture(Qt::PanGesture);
+    TouchGestureHelper* helper = new TouchGestureHelper(viewport(), this);
+    helper->attach();
+    helper->onHover = [this](const QPoint& pos) {
+        TouchGestureUtil::sendMouseEvent(viewport(), viewport(), QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton);
+    };
+    helper->onPress = [this](const QPoint& pos) {
+        TouchGestureUtil::sendMouseEvent(viewport(), viewport(), QEvent::MouseButtonPress, pos, Qt::LeftButton, Qt::LeftButton);
+    };
+    helper->onMove = [this](const QPoint& pos, const QPoint& delta) {
+        Q_UNUSED(delta);
+        TouchGestureUtil::sendMouseEvent(viewport(), viewport(), QEvent::MouseMove, pos, Qt::NoButton, Qt::LeftButton);
+    };
+    helper->onRelease = [this](const QPoint& pos) {
+        TouchGestureUtil::sendMouseEvent(viewport(), viewport(), QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
+    };
+    helper->onDoubleTap = [this](const QPoint& pos) {
+        TouchGestureUtil::sendMouseEvent(viewport(), viewport(), QEvent::MouseButtonDblClick, pos, Qt::LeftButton, Qt::LeftButton);
+        TouchGestureUtil::sendMouseEvent(viewport(), viewport(), QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
+    };
+    helper->onLongPress = [this](const QPoint& pos) {
+        showContextMenu(mapFrom(viewport(), pos));
+    };
+    helper->onTwoFingerPan = [this](const QPoint& delta, const QPoint& center) {
+        Q_UNUSED(center);
+        if (m_modelWidget)
+            m_modelWidget->touchPan((float)delta.x(), (float)delta.y());
+    };
+    helper->onPinch = [this](float scaleFactor, const QPoint& center) {
+        if (scaleFactor <= 0.0f)
+            return;
+        m_touchPinchAccumulator += std::log(scaleFactor) / std::log(1.20f);
+        int steps = (int)m_touchPinchAccumulator;
+        if (0 == steps)
+            return;
+        m_touchPinchAccumulator -= (float)steps;
+        int angleDelta = steps > 0 ? 120 : -120;
+        for (int i = 0; i < std::abs(steps); ++i)
+            TouchGestureUtil::sendWheelEvent(viewport(), viewport(), center, angleDelta);
+    };
+    helper->onTwoFingerRotate = [this](float angleDelta, const QPoint& center) {
+        Q_UNUSED(center);
+        if (m_modelWidget)
+            m_modelWidget->touchOrbit(angleDelta * 2.0f, 0.0f);
+    };
 }
 
 void SkeletonGraphicsWidget::mouseMoveEvent(QMouseEvent* event)

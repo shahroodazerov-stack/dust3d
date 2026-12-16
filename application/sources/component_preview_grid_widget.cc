@@ -1,6 +1,7 @@
 #include "component_preview_grid_widget.h"
 #include "component_list_model.h"
 #include "theme.h"
+#include <QAction>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDrag>
@@ -9,7 +10,9 @@
 #include <QDropEvent>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QItemSelectionModel>
 #include <QLabel>
+#include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QResizeEvent>
@@ -205,6 +208,79 @@ void ComponentPreviewGridWidget::startDrag(Qt::DropActions supportedActions)
     }
 
     drag->exec(supportedActions, dropAction);
+}
+
+bool ComponentPreviewGridWidget::handleTouchLongPress(const QPoint& pos)
+{
+    QModelIndex pressedIndex = indexAt(pos);
+    if (!pressedIndex.isValid())
+        return PreviewGridView::handleTouchLongPress(pos);
+
+    if (!selectionModel()->isSelected(pressedIndex))
+        selectionModel()->setCurrentIndex(pressedIndex, QItemSelectionModel::ClearAndSelect);
+
+    const Document::Component* listingComponent = m_document->findComponent(m_componentListModel->listingComponentId());
+    if (nullptr == listingComponent)
+        return true;
+
+    QModelIndexList selectedIndexes = selectionModel()->selectedIndexes();
+    if (selectedIndexes.isEmpty())
+        return true;
+    std::sort(selectedIndexes.begin(), selectedIndexes.end(), [](const QModelIndex& a, const QModelIndex& b) {
+        return a.row() < b.row();
+    });
+
+    std::vector<dust3d::Uuid> allComponentIds = listingComponent->childrenIds;
+    std::vector<dust3d::Uuid> selectedComponentIds;
+    for (const auto& index : selectedIndexes) {
+        const dust3d::Uuid componentId = m_componentListModel->modelIndexToComponentId(index);
+        if (!componentId.isNull())
+            selectedComponentIds.push_back(componentId);
+    }
+    if (selectedComponentIds.empty())
+        return true;
+
+    const int firstSelectedRow = selectedIndexes.first().row();
+    const int lastSelectedRow = selectedIndexes.last().row();
+    const int totalCount = (int)allComponentIds.size();
+
+    auto applyOrder = [this, &allComponentIds, &selectedComponentIds](int insertPos) {
+        std::vector<dust3d::Uuid> remaining;
+        for (const auto& componentId : allComponentIds) {
+            if (std::find(selectedComponentIds.begin(), selectedComponentIds.end(), componentId) == selectedComponentIds.end())
+                remaining.push_back(componentId);
+        }
+        if (insertPos < 0)
+            insertPos = 0;
+        if (insertPos > (int)remaining.size())
+            insertPos = (int)remaining.size();
+        remaining.insert(remaining.begin() + insertPos, selectedComponentIds.begin(), selectedComponentIds.end());
+        for (int i = 0; i < (int)remaining.size(); ++i)
+            m_document->moveComponentToIndex(remaining[i], i);
+        m_document->saveSnapshot();
+    };
+
+    QMenu menu(this);
+    QAction* moveToFrontAction = menu.addAction(tr("Move to Front"));
+    moveToFrontAction->setEnabled(firstSelectedRow > 0);
+    QAction* moveBackwardAction = menu.addAction(tr("Move Backward"));
+    moveBackwardAction->setEnabled(firstSelectedRow > 0);
+    QAction* moveForwardAction = menu.addAction(tr("Move Forward"));
+    moveForwardAction->setEnabled(lastSelectedRow < totalCount - 1);
+    QAction* moveToBackAction = menu.addAction(tr("Move to Back"));
+    moveToBackAction->setEnabled(lastSelectedRow < totalCount - 1);
+
+    QAction* chosenAction = menu.exec(viewport()->mapToGlobal(pos));
+    if (chosenAction == moveToFrontAction) {
+        applyOrder(0);
+    } else if (chosenAction == moveBackwardAction) {
+        applyOrder(firstSelectedRow - 1);
+    } else if (chosenAction == moveForwardAction) {
+        applyOrder(lastSelectedRow - (int)selectedComponentIds.size() + 1);
+    } else if (chosenAction == moveToBackAction) {
+        applyOrder(totalCount - (int)selectedComponentIds.size());
+    }
+    return true;
 }
 
 void ComponentPreviewGridWidget::dragEnterEvent(QDragEnterEvent* event)

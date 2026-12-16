@@ -1,7 +1,9 @@
 #include "model_widget.h"
+#include "touch_gesture_helper.h"
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QMouseEvent>
+#include <QShowEvent>
 #include <QSurfaceFormat>
 #include <QVector4D>
 #include <cmath>
@@ -32,6 +34,8 @@ ModelWidget::ModelWidget(QWidget* parent)
 
     m_widthInPixels = width() * window()->devicePixelRatio();
     m_heightInPixels = height() * window()->devicePixelRatio();
+
+    setupTouchGestures();
 
     zoom(200);
 }
@@ -132,6 +136,115 @@ void ModelWidget::disableCullFace()
 void ModelWidget::setMoveToPosition(const QVector3D& moveToPosition)
 {
     m_moveToPosition = moveToPosition;
+}
+
+void ModelWidget::touchOrbit(float dx, float dy)
+{
+    if (!m_moveEnabled)
+        return;
+    if (0 == m_directionOnMoveStart)
+        m_directionOnMoveStart = abs(m_xRot) > 180 * 8 ? -1 : 1;
+    setXRotation(m_xRot + qRound(8 * dy));
+    setYRotation(m_yRot + qRound(8 * dx * m_directionOnMoveStart));
+}
+
+void ModelWidget::touchPan(float dx, float dy)
+{
+    if (!m_moveEnabled)
+        return;
+    if (m_moveAndZoomByWindow) {
+        setGeometry(geometry().translated(qRound(dx), qRound(dy)));
+        emit renderParametersChanged();
+        update();
+        return;
+    }
+    m_moveToPosition.setX(m_moveToPosition.x() + (float)2 * dx / qMax(1, width()));
+    m_moveToPosition.setY(m_moveToPosition.y() + (float)2 * -dy / qMax(1, height()));
+    if (m_moveToPosition.x() < -1.0)
+        m_moveToPosition.setX(-1.0);
+    if (m_moveToPosition.x() > 1.0)
+        m_moveToPosition.setX(1.0);
+    if (m_moveToPosition.y() < -1.0)
+        m_moveToPosition.setY(-1.0);
+    if (m_moveToPosition.y() > 1.0)
+        m_moveToPosition.setY(1.0);
+    updateProjectionMatrix();
+    emit moveToPositionChanged(m_moveToPosition);
+    emit renderParametersChanged();
+    update();
+}
+
+void ModelWidget::updateTouchMouseRay(const QPoint& pos)
+{
+    if (!m_mousePickingEnabled)
+        return;
+    auto segment = screenPositionToMouseRay(pos);
+    emit mouseRayChanged(segment.first, segment.second);
+}
+
+void ModelWidget::handleTouchPinch(float scaleFactor)
+{
+    if (!m_zoomEnabled || scaleFactor <= 0.0f)
+        return;
+    m_touchPinchAccumulator += std::log(scaleFactor) / std::log(1.20f);
+    int steps = (int)m_touchPinchAccumulator;
+    if (0 == steps)
+        return;
+    m_touchPinchAccumulator -= (float)steps;
+    qreal baseDelta = geometry().height() * 0.1f;
+    int sign = steps > 0 ? 1 : -1;
+    for (int i = 0; i < std::abs(steps); ++i)
+        zoom(sign * baseDelta);
+}
+
+void ModelWidget::setupTouchGestures()
+{
+    m_touchGestureHelper = new TouchGestureHelper(this, this);
+    m_touchGestureHelper->onHover = [this](const QPoint& pos) {
+        updateTouchMouseRay(pos);
+    };
+    m_touchGestureHelper->onPress = [this](const QPoint& pos) {
+        Q_UNUSED(pos);
+        if (!m_mousePickTargetPositionInModelSpace.isNull())
+            emit mousePressed();
+    };
+    m_touchGestureHelper->onMove = [this](const QPoint& pos, const QPoint& delta) {
+        updateTouchMouseRay(pos);
+        touchOrbit((float)delta.x(), (float)delta.y());
+    };
+    m_touchGestureHelper->onRelease = [this](const QPoint& pos) {
+        Q_UNUSED(pos);
+        if (m_mousePickingEnabled)
+            emit mouseReleased();
+    };
+    m_touchGestureHelper->onLongPress = [this](const QPoint& pos) {
+        TouchGestureUtil::sendContextMenuEvent(this, this, pos);
+    };
+    m_touchGestureHelper->onPinch = [this](float scaleFactor, const QPoint& center) {
+        Q_UNUSED(center);
+        handleTouchPinch(scaleFactor);
+    };
+    m_touchGestureHelper->onTwoFingerPan = [this](const QPoint& delta, const QPoint& center) {
+        Q_UNUSED(center);
+        touchPan((float)delta.x(), (float)delta.y());
+    };
+    m_touchGestureHelper->onTwoFingerRotate = [this](float angleDelta, const QPoint& center) {
+        Q_UNUSED(center);
+        touchOrbit(angleDelta * 2.0f, 0.0f);
+    };
+}
+
+void ModelWidget::showEvent(QShowEvent* event)
+{
+    QOpenGLWidget::showEvent(event);
+    if (!m_touchGestureHelper)
+        return;
+    // The overlay model widget in the main window is transparent for mouse events so the
+    // skeleton view below receives them; it must not grab touch events either.
+    if (testAttribute(Qt::WA_TransparentForMouseEvents))
+        m_touchGestureHelper->detach();
+    else
+        m_touchGestureHelper->attach();
 }
 
 void ModelWidget::updateProjectionMatrix()

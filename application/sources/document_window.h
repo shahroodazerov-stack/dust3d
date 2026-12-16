@@ -140,6 +140,9 @@ private:
     QString strippedName(const QString& fullFileName);
     bool openFiles(const QStringList& pathList);
     void reset();
+#if defined(Q_OS_ANDROID)
+    bool saveToAndroidTarget(const QString& target, const QString& displayName);
+#endif
     void unifySnapshotEdgeLinkDirection(dust3d::Snapshot& snapshot);
 
     Document* m_document = nullptr;
@@ -153,6 +156,11 @@ private:
     QStringList m_waitingForExportToFilenames;
 
     QString m_currentFilename;
+#if defined(Q_OS_ANDROID)
+    // Target of Save (SAF content:// URI or a local path); kept separately from the
+    // display name shown in the window title and used for export suggestions.
+    QString m_androidSaveTarget;
+#endif
 
     ModelWidget* m_modelRenderWidget = nullptr;
     // Leave at once: windows away, exports under way finished, everything else dropped.

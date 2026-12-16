@@ -1,5 +1,6 @@
 #include "world_widget.h"
 #include "theme.h"
+#include "touch_gesture_helper.h"
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QOpenGLContext>
@@ -28,6 +29,8 @@ WorldWidget::WorldWidget(QWidget* parent)
 
     m_widthInPixels = width() * window()->devicePixelRatio();
     m_heightInPixels = height() * window()->devicePixelRatio();
+
+    setupTouchGestures();
 
     zoom(200);
 }
@@ -539,6 +542,82 @@ void WorldWidget::zoom(float delta)
         emit renderParametersChanged();
         update();
     }
+}
+
+void WorldWidget::touchOrbit(float dx, float dy)
+{
+    if (!m_moveEnabled)
+        return;
+    if (0 == m_directionOnMoveStart)
+        m_directionOnMoveStart = abs(m_xRot) > 180 * 8 ? -1 : 1;
+    setXRotation(m_xRot + qRound(8 * dy));
+    setYRotation(m_yRot + qRound(8 * dx * m_directionOnMoveStart));
+}
+
+void WorldWidget::touchPan(float dx, float dy)
+{
+    if (!m_moveEnabled)
+        return;
+    if (m_moveAndZoomByWindow) {
+        setGeometry(geometry().translated(qRound(dx), qRound(dy)));
+        emit renderParametersChanged();
+        update();
+        return;
+    }
+    m_moveToPosition.setX(m_moveToPosition.x() + (float)2 * dx / qMax(1, width()));
+    m_moveToPosition.setY(m_moveToPosition.y() + (float)2 * -dy / qMax(1, height()));
+    if (m_moveToPosition.x() < -1.0)
+        m_moveToPosition.setX(-1.0);
+    if (m_moveToPosition.x() > 1.0)
+        m_moveToPosition.setX(1.0);
+    if (m_moveToPosition.y() < -1.0)
+        m_moveToPosition.setY(-1.0);
+    if (m_moveToPosition.y() > 1.0)
+        m_moveToPosition.setY(1.0);
+    updateProjectionMatrix();
+    emit moveToPositionChanged(m_moveToPosition);
+    emit renderParametersChanged();
+    update();
+}
+
+void WorldWidget::handleTouchPinch(float scaleFactor)
+{
+    if (!m_zoomEnabled || scaleFactor <= 0.0f)
+        return;
+    m_touchPinchAccumulator += std::log(scaleFactor) / std::log(1.20f);
+    int steps = (int)m_touchPinchAccumulator;
+    if (0 == steps)
+        return;
+    m_touchPinchAccumulator -= (float)steps;
+    qreal baseDelta = geometry().height() * 0.1f;
+    int sign = steps > 0 ? 1 : -1;
+    for (int i = 0; i < std::abs(steps); ++i)
+        zoom(sign * baseDelta);
+}
+
+void WorldWidget::setupTouchGestures()
+{
+    TouchGestureHelper* helper = new TouchGestureHelper(this, this);
+    helper->attach();
+    helper->onMove = [this](const QPoint& pos, const QPoint& delta) {
+        Q_UNUSED(pos);
+        touchOrbit((float)delta.x(), (float)delta.y());
+    };
+    helper->onLongPress = [this](const QPoint& pos) {
+        TouchGestureUtil::sendContextMenuEvent(this, this, pos);
+    };
+    helper->onPinch = [this](float scaleFactor, const QPoint& center) {
+        Q_UNUSED(center);
+        handleTouchPinch(scaleFactor);
+    };
+    helper->onTwoFingerPan = [this](const QPoint& delta, const QPoint& center) {
+        Q_UNUSED(center);
+        touchPan((float)delta.x(), (float)delta.y());
+    };
+    helper->onTwoFingerRotate = [this](float angleDelta, const QPoint& center) {
+        Q_UNUSED(center);
+        touchOrbit(angleDelta * 2.0f, 0.0f);
+    };
 }
 
 void WorldWidget::mousePressEvent(QMouseEvent* event)

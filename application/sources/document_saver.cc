@@ -1,6 +1,7 @@
 #include "document_saver.h"
 #include "glb_forever.h"
 #include "image_forever.h"
+#include <QFile>
 #include <QGuiApplication>
 #include <QtCore/qbuffer.h>
 #include <dust3d/base/ds3_file.h>
@@ -97,7 +98,21 @@ bool DocumentSaver::save(const QString* filename,
 
     save(ds3Writer, snapshot, turnaroundPngByteArray);
 
+#if defined(Q_OS_ANDROID)
+    // Android document targets are content:// URIs handled by Qt's content file engine;
+    // the native std::ofstream path in Ds3FileWriter cannot open those.
+    std::vector<uint8_t> rawArray;
+    ds3Writer.save(rawArray);
+
+    QFile file(*filename);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const qint64 written = file.write(reinterpret_cast<const char*>(rawArray.data()), static_cast<qint64>(rawArray.size()));
+    file.close();
+    return written == static_cast<qint64>(rawArray.size()) && file.error() == QFileDevice::NoError;
+#else
     return ds3Writer.save(filename->toUtf8().constData());
+#endif
 }
 
 bool DocumentSaver::save(QByteArray& byteArray,

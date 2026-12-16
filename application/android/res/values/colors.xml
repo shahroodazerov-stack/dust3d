@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors application/sources/theme.cc (darkBackground / black / red). -->
+    <color name="window_background">#252525</color>
+    <color name="window_background_dark">#191919</color>
+    <color name="accent">#fc6621</color>
+    <color name="ic_launcher_background">#f4f4f5</color>
+</resources>

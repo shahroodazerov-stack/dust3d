@@ -7,7 +7,16 @@ ModelOffscreenRender::ModelOffscreenRender(const QSurfaceFormat& format, QScreen
     , m_context(nullptr)
     , m_mesh(nullptr)
 {
-    setFormat(format);
+    QSurfaceFormat surfaceFormat = format;
+#if defined(Q_OS_ANDROID)
+    // Offscreen previews share the GLSL ES 3.00 shader path with the widgets
+    if (surfaceFormat.renderableType() != QSurfaceFormat::OpenGLES) {
+        surfaceFormat.setRenderableType(QSurfaceFormat::OpenGLES);
+        surfaceFormat.setProfile(QSurfaceFormat::NoProfile);
+        surfaceFormat.setVersion(3, 0);
+    }
+#endif
+    setFormat(surfaceFormat);
     create();
 }
 

@@ -33,6 +33,7 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
     void startDrag(Qt::DropActions supportedActions) override;
+    bool handleTouchLongPress(const QPoint& pos) override;
 
 private:
     void updateInfoBar();

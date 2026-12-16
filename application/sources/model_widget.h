@@ -17,6 +17,8 @@
 #include <QVector2D>
 #include <memory>
 
+class TouchGestureHelper;
+
 class ModelWidget : public QOpenGLWidget {
     Q_OBJECT
 signals:
@@ -46,6 +48,9 @@ public:
     void setMoveAndZoomByWindow(bool byWindow);
     void disableCullFace();
     void setMoveToPosition(const QVector3D& moveToPosition);
+    // Touch camera controls shared with SkeletonGraphicsWidget (two-finger gestures).
+    void touchOrbit(float dx, float dy);
+    void touchPan(float dx, float dy);
     bool inputMousePressEventFromOtherWidget(QMouseEvent* event, bool notGraphics = false);
     bool inputMouseMoveEventFromOtherWidget(QMouseEvent* event);
     bool inputWheelEventFromOtherWidget(QWheelEvent* event);
@@ -80,6 +85,7 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     int m_xRot = m_defaultXRotation;
@@ -114,7 +120,12 @@ private:
     bool m_enableCullFace = true;
     bool m_notGraphics = false;
     bool m_isWireframeVisible = false;
+    TouchGestureHelper* m_touchGestureHelper = nullptr;
+    float m_touchPinchAccumulator = 0.0f;
     std::pair<QVector3D, QVector3D> screenPositionToMouseRay(const QPoint& screenPosition);
+    void setupTouchGestures();
+    void updateTouchMouseRay(const QPoint& pos);
+    void handleTouchPinch(float scaleFactor);
     void updateProjectionMatrix();
     void normalizeAngle(int& angle);
     void drawModel();

@@ -1,4 +1,5 @@
 #include "log_browser_dialog.h"
+#include "android_platform_bridge.h"
 #include "document_window.h"
 #include "version.h"
 #include <QCloseEvent>
@@ -78,6 +79,19 @@ void LogBrowserDialog::outputMessage(QtMsgType type, const QString& msg, const Q
 
 void LogBrowserDialog::save()
 {
+#if defined(Q_OS_ANDROID)
+    const QString saveFileName = AndroidPlatformBridge::saveFile(this,
+        tr("Save Log Output"),
+        tr("logfile.txt"),
+        tr("Text Files (*.txt);;All Files (*)"));
+    if (saveFileName.isEmpty())
+        return;
+    if (!AndroidPlatformBridge::writeFile(saveFileName, m_browser->toPlainText().toUtf8())) {
+        QMessageBox::warning(this,
+            tr("Error"),
+            tr("The log output could not be saved!"));
+    }
+#else
     QString saveFileName = QFileDialog::getSaveFileName(this,
         tr("Save Log Output"),
         tr("%1/logfile.txt").arg(QDir::homePath()),
@@ -99,6 +113,7 @@ void LogBrowserDialog::save()
     QTextStream stream(&file);
     stream << m_browser->toPlainText();
     file.close();
+#endif
 }
 
 void LogBrowserDialog::closeEvent(QCloseEvent* e)

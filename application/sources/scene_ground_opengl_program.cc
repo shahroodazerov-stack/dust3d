@@ -1,5 +1,6 @@
 #include "scene_ground_opengl_program.h"
 #include <QFile>
+#include <QOpenGLContext>
 #include <QOpenGLShader>
 #include <QTextStream>
 #include <dust3d/base/debug.h>
@@ -17,6 +18,18 @@ static const QString& loadShaderSource(const QString& name)
     return insertResult.first->second;
 }
 
+static bool isOpenGLESContext()
+{
+#if defined(Q_OS_WASM)
+    return false;
+#elif defined(Q_OS_ANDROID)
+    return true;
+#else
+    QOpenGLContext* context = QOpenGLContext::currentContext();
+    return nullptr != context && context->isOpenGLES();
+#endif
+}
+
 void SceneGroundOpenGLProgram::addShaderFromResource(QOpenGLShader::ShaderType type, const char* resourceName)
 {
     if (!addShaderFromSourceCode(type, loadShaderSource(resourceName)))
@@ -27,10 +40,16 @@ void SceneGroundOpenGLProgram::load(bool isCoreProfile)
 {
     if (m_isLoaded)
         return;
+    const bool isOpenGLES = isOpenGLESContext();
+    if (isOpenGLES)
+        isCoreProfile = false;
     m_isCoreProfile = isCoreProfile;
     if (m_isCoreProfile) {
         addShaderFromResource(QOpenGLShader::Vertex, ":/shaders/world_ground_core.vert");
         addShaderFromResource(QOpenGLShader::Fragment, ":/shaders/scene_ground_core.frag");
+    } else if (isOpenGLES) {
+        addShaderFromResource(QOpenGLShader::Vertex, ":/shaders/world_ground_es.vert");
+        addShaderFromResource(QOpenGLShader::Fragment, ":/shaders/scene_ground_es.frag");
     } else {
         addShaderFromResource(QOpenGLShader::Vertex, ":/shaders/world_ground.vert");
         addShaderFromResource(QOpenGLShader::Fragment, ":/shaders/scene_ground.frag");

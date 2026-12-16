@@ -247,6 +247,8 @@ private slots:
 
 private:
     BackgroundTaskGroup m_backgroundTasks;
+    void setupTouchGestures();
+    float m_touchPinchAccumulator = 0.0f;
     QPointF mouseEventScenePos(QMouseEvent* event);
     QPointF scenePosToUnified(QPointF pos);
     QPointF scenePosFromUnified(QPointF pos);

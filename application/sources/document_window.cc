@@ -1,5 +1,6 @@
 #include "document_window.h"
 #include "about_widget.h"
+#include "android_platform_bridge.h"
 #include "animation_manage_widget.h"
 #include "bone_manage_widget.h"
 #include "cut_face_preview.h"
@@ -101,12 +102,28 @@ void DocumentWindow::ensureFileExtension(QString* filename, const QString& exten
 
 QString DocumentWindow::exportedFilename(const QString& filename, const QString& extension)
 {
+#if defined(Q_OS_ANDROID)
+    // Android document names arrive as content:// URIs: suggest a plain file name instead.
+    QString finalName = filename;
+    if (AndroidPlatformBridge::isContentUri(finalName))
+        finalName = AndroidPlatformBridge::displayName(finalName);
+    if (finalName.isEmpty())
+        return QStringLiteral("Untitled") + extension;
+    if (!finalName.endsWith(extension, Qt::CaseInsensitive)) {
+        const int dot = finalName.lastIndexOf('.');
+        if (dot > 0)
+            finalName.truncate(dot);
+        finalName += extension;
+    }
+    return finalName;
+#else
     QString finalName = filename;
     if (!finalName.endsWith(extension))
         finalName += extension;
     if (finalName == extension)
         finalName = "Untitled" + finalName;
     return finalName;
+#endif
 }
 
 const std::map<DocumentWindow*, dust3d::Uuid>& DocumentWindow::documentWindows()
@@ -1127,6 +1144,19 @@ void DocumentWindow::reset()
 
 void DocumentWindow::saveAs()
 {
+#if defined(Q_OS_ANDROID)
+    const QString suggestedName = exportedFilename(m_currentFilename, ".ds3");
+    const QString target = AndroidPlatformBridge::saveFile(this, QString(), suggestedName,
+        tr("Dust3D Document (*.ds3)"));
+    if (target.isEmpty())
+        return;
+    const QString displayName = AndroidPlatformBridge::displayName(target);
+    if (!saveToAndroidTarget(target, displayName.isEmpty() ? suggestedName : displayName)) {
+        if (QFileInfo(target).size() == 0)
+            QFile(target).remove();
+        QMessageBox::warning(this, tr("Error"), tr("Failed to save the document."));
+    }
+#else
     QString filename = QFileDialog::getSaveFileName(this, QString(), QString(),
         tr("Dust3D Document (*.ds3)"));
     if (filename.isEmpty()) {
@@ -1134,6 +1164,7 @@ void DocumentWindow::saveAs()
     }
     ensureFileExtension(&filename, ".ds3");
     saveTo(filename);
+#endif
 }
 
 void DocumentWindow::saveAll()
@@ -1402,6 +1433,28 @@ void DocumentWindow::eraseTurnaround()
     m_document->updateTurnaround(image);
 }
 
+#if defined(Q_OS_ANDROID)
+bool DocumentWindow::saveToAndroidTarget(const QString& target, const QString& displayName)
+{
+    dust3d::Snapshot snapshot;
+    m_document->toSnapshot(&snapshot);
+    QByteArray fileContent;
+    if (!DocumentSaver::save(fileContent, &snapshot,
+            (!m_document->turnaround.isNull() && m_document->turnaroundPngByteArray.size() > 0) ? &m_document->turnaroundPngByteArray : nullptr))
+        return false;
+    AndroidPlatformBridge::requestPersistableWriteAccess(target);
+    if (!AndroidPlatformBridge::writeFile(target, fileContent))
+        return false;
+    m_androidSaveTarget = target;
+    setCurrentFilename(displayName.isEmpty() ? AndroidPlatformBridge::displayName(target) : displayName);
+    Preferences::instance().setCurrentFile(target);
+    for (auto& it : g_documentWindows) {
+        it.first->updateRecentFileActions();
+    }
+    return true;
+}
+#endif
+
 void DocumentWindow::save()
 {
 #if defined(Q_OS_WASM)
@@ -1414,6 +1467,15 @@ void DocumentWindow::save()
         setCurrentFilename(m_currentFilename);
         QFileDialog::saveFileContent(fileContent, exportedFilename(m_currentFilename, ".ds3"));
     }
+#elif defined(Q_OS_ANDROID)
+    if (m_androidSaveTarget.isEmpty()) {
+        saveAs();
+        return;
+    }
+    if (!saveToAndroidTarget(m_androidSaveTarget, m_currentFilename)) {
+        // The opened document may be read-only; let the user pick a destination.
+        saveAs();
+    }
 #else
     saveTo(m_currentFilename);
 #endif
@@ -1424,13 +1486,25 @@ void DocumentWindow::saveTo(const QString& saveAsFilename)
     QString filename = saveAsFilename;
 
     if (filename.isEmpty()) {
+#if defined(Q_OS_ANDROID)
+        saveAs();
+        return;
+#else
         filename = QFileDialog::getSaveFileName(this, QString(), QString(),
             tr("Dust3D Document (*.ds3)"));
         if (filename.isEmpty()) {
             return;
         }
         ensureFileExtension(&filename, ".ds3");
+#endif
     }
+
+#if defined(Q_OS_ANDROID)
+    if (AndroidPlatformBridge::isContentUri(filename)) {
+        saveToAndroidTarget(filename, AndroidPlatformBridge::displayName(filename));
+        return;
+    }
+#endif
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
     dust3d::Snapshot snapshot;
@@ -1438,7 +1512,12 @@ void DocumentWindow::saveTo(const QString& saveAsFilename)
     if (DocumentSaver::save(&filename,
             &snapshot,
             (!m_document->turnaround.isNull() && m_document->turnaroundPngByteArray.size() > 0) ? &m_document->turnaroundPngByteArray : nullptr)) {
+#if defined(Q_OS_ANDROID)
+        m_androidSaveTarget = filename;
+        setCurrentFilename(AndroidPlatformBridge::displayName(filename));
+#else
         setCurrentFilename(filename);
+#endif
         Preferences::instance().setCurrentFile(filename);
         for (auto& it : g_documentWindows) {
             it.first->updateRecentFileActions();
@@ -1512,6 +1591,9 @@ void DocumentWindow::openPathDataAs(const QString& path, const QByteArray& fileD
     QApplication::restoreOverrideCursor();
 
     if (!asName.isEmpty()) {
+#if defined(Q_OS_ANDROID)
+        m_androidSaveTarget = path;
+#endif
         Preferences::instance().setCurrentFile(path);
         for (auto& it : g_documentWindows) {
             it.first->updateRecentFileActions();
@@ -1554,7 +1636,11 @@ void DocumentWindow::addHumanHead()
 
 void DocumentWindow::importDocument()
 {
+#if defined(Q_OS_ANDROID)
+    QString path = AndroidPlatformBridge::openFile(this, tr("Import Document"), tr("Dust3D Document (*.ds3)"), true);
+#else
     QString path = QFileDialog::getOpenFileName(this, tr("Import Document"), QString(), tr("Dust3D Document (*.ds3)"));
+#endif
     if (path.isEmpty())
         return;
     importDocumentFromPath(path);
@@ -1617,7 +1703,7 @@ void DocumentWindow::importDocumentFromPath(const QString& path)
         std::string groupId = dust3d::Uuid::createUuid().toString();
         auto& group = snapshot.components[groupId];
         group["id"] = groupId;
-        group["name"] = QFileInfo(path).completeBaseName().toUtf8().constData();
+        group["name"] = AndroidPlatformBridge::completeBaseName(path).toUtf8().constData();
         group["expanded"] = "false";
         group["combineMode"] = "Normal";
         group["children"] = dust3d::String::valueOrEmpty(snapshot.rootComponent, "children");
@@ -1630,9 +1716,12 @@ void DocumentWindow::importDocumentFromPath(const QString& path)
 
 void DocumentWindow::openPathAs(const QString& path, const QString& asName)
 {
-    QFile file(path);
-    file.open(QFile::ReadOnly);
-    QByteArray fileData = file.readAll();
+    bool ok = false;
+    QByteArray fileData = AndroidPlatformBridge::readFile(path, &ok);
+    if (!ok) {
+        qWarning() << "Failed to open file:" << path;
+        return;
+    }
 
     openPathDataAs(path, fileData, asName);
 }
@@ -1825,12 +1914,20 @@ void DocumentWindow::open()
         if (answer != QMessageBox::Yes)
             return;
     }
+#if defined(Q_OS_ANDROID)
+    QString filename = AndroidPlatformBridge::openFile(this, QString(), tr("Dust3D Document (*.ds3)"), true);
+    if (filename.isEmpty())
+        return;
+
+    openPathAs(filename, AndroidPlatformBridge::displayName(filename));
+#else
     QString filename = QFileDialog::getOpenFileName(this, QString(), QString(),
         tr("Dust3D Document (*.ds3)"));
     if (filename.isEmpty())
         return;
 
     openPathAs(filename, filename);
+#endif
 #endif
 }
 
@@ -1846,6 +1943,27 @@ void DocumentWindow::exportObjResult()
     }
     stream.flush();
     QFileDialog::saveFileContent(fileData, exportedFilename(m_currentFilename, ".obj"));
+#elif defined(Q_OS_ANDROID)
+    const QString suggestedName = exportedFilename(m_currentFilename, ".obj");
+    const QString target = AndroidPlatformBridge::saveFile(this, QString(), suggestedName,
+        tr("Wavefront (*.obj)"));
+    if (target.isEmpty()) {
+        return;
+    }
+    const QString tempDirectory = AndroidPlatformBridge::createTempDirectory("obj-export");
+    if (tempDirectory.isEmpty()) {
+        QFile(target).remove();
+        return;
+    }
+    const QString tempFilename = QDir(tempDirectory).filePath(suggestedName);
+    exportObjToFilename(tempFilename);
+    if (QFileInfo(tempFilename).exists() && QFileInfo(tempFilename).size() > 0) {
+        AndroidPlatformBridge::copyLocalFileToPath(tempFilename, target);
+    } else {
+        QFile(target).remove();
+        QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
+    }
+    AndroidPlatformBridge::removeTempDirectory(tempDirectory);
 #else
     QString filename = QFileDialog::getSaveFileName(this, QString(), QString(),
         tr("Wavefront (*.obj)"));
@@ -1870,6 +1988,19 @@ void DocumentWindow::exportObjToFilename(const QString& filename)
 
 void DocumentWindow::exportFbxResult()
 {
+#if defined(Q_OS_ANDROID)
+    if (!m_document->isExportReady()) {
+        QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
+        return;
+    }
+    const QString suggestedName = exportedFilename(m_currentFilename, ".fbx");
+    const QString target = AndroidPlatformBridge::saveFile(this, QString(), suggestedName,
+        tr("Autodesk FBX (*.fbx)"));
+    if (target.isEmpty()) {
+        return;
+    }
+    exportFbxToFilename(target);
+#else
     QString filename = QFileDialog::getSaveFileName(this, QString(), QString(),
         tr("Autodesk FBX (*.fbx)"));
     if (filename.isEmpty()) {
@@ -1877,10 +2008,33 @@ void DocumentWindow::exportFbxResult()
     }
     ensureFileExtension(&filename, ".fbx");
     exportFbxToFilename(filename);
+#endif
 }
 
 void DocumentWindow::exportFbxToFilename(const QString& filename, std::function<void(bool)> onFinished)
 {
+#if defined(Q_OS_ANDROID)
+    if (AndroidPlatformBridge::isContentUri(filename)) {
+        // FbxFileWriter writes with the native file system, so stage the export in the
+        // app cache and copy the finished file into the SAF document.
+        const QString tempDirectory = AndroidPlatformBridge::createTempDirectory("fbx-export");
+        if (tempDirectory.isEmpty()) {
+            if (onFinished)
+                onFinished(false);
+            return;
+        }
+        const QString tempFilename = QDir(tempDirectory).filePath(exportedFilename(m_currentFilename, ".fbx"));
+        exportFbxToFilename(tempFilename, [filename, tempFilename, tempDirectory, onFinished](bool written) {
+            const bool saved = written && AndroidPlatformBridge::copyLocalFileToPath(tempFilename, filename);
+            if (!saved && QFileInfo(filename).size() == 0)
+                QFile(filename).remove();
+            AndroidPlatformBridge::removeTempDirectory(tempDirectory);
+            if (onFinished)
+                onFinished(saved);
+        });
+        return;
+    }
+#endif
     auto finished = [onFinished](bool written) {
         if (onFinished)
             onFinished(written);
@@ -2038,6 +2192,32 @@ void DocumentWindow::exportGlbResult()
     }
     delete textureMetalnessRoughnessAmbientOcclusionImage;
     QFileDialog::saveFileContent(fileData, exportedFilename(m_currentFilename, ".glb"));
+#elif defined(Q_OS_ANDROID)
+    if (!m_document->isExportReady()) {
+        QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
+        return;
+    }
+    const QString suggestedName = exportedFilename(m_currentFilename, ".glb");
+    const QString target = AndroidPlatformBridge::saveFile(this, QString(), suggestedName,
+        tr("glTF Binary Format (*.glb)"));
+    if (target.isEmpty()) {
+        return;
+    }
+    const QString tempDirectory = AndroidPlatformBridge::createTempDirectory("glb-export");
+    if (tempDirectory.isEmpty()) {
+        QFile(target).remove();
+        return;
+    }
+    const QString tempFilename = QDir(tempDirectory).filePath(suggestedName);
+    exportGlbToFilename(tempFilename, [this, target, tempFilename, tempDirectory](bool written) {
+        const bool saved = written && AndroidPlatformBridge::copyLocalFileToPath(tempFilename, target);
+        if (!saved && QFileInfo(target).size() == 0)
+            QFile(target).remove();
+        if (written && !saved) {
+            QMessageBox::warning(this, tr("Export"), tr("Failed to write the exported file."));
+        }
+        AndroidPlatformBridge::removeTempDirectory(tempDirectory);
+    });
 #else
     QString filename = QFileDialog::getSaveFileName(this, QString(), QString(),
         tr("glTF Binary Format (*.glb)"));
@@ -2195,7 +2375,11 @@ void DocumentWindow::exportGlbToFilename(const QString& filename, std::function<
 
 void DocumentWindow::exportGlbAndWavsResult()
 {
+#if defined(Q_OS_ANDROID)
+    QString directory = AndroidPlatformBridge::selectDirectory(this, tr("Select Export Directory"));
+#else
     QString directory = QFileDialog::getExistingDirectory(this, tr("Select Export Directory"));
+#endif
     if (directory.isEmpty())
         return;
     exportModelAndWavs(directory, "glb");
@@ -2203,7 +2387,11 @@ void DocumentWindow::exportGlbAndWavsResult()
 
 void DocumentWindow::exportFbxAndWavsResult()
 {
+#if defined(Q_OS_ANDROID)
+    QString directory = AndroidPlatformBridge::selectDirectory(this, tr("Select Export Directory"));
+#else
     QString directory = QFileDialog::getExistingDirectory(this, tr("Select Export Directory"));
+#endif
     if (directory.isEmpty())
         return;
     exportModelAndWavs(directory, "fbx");
@@ -2215,6 +2403,22 @@ void DocumentWindow::exportModelAndWavs(const QString& directory, const QString&
         QMessageBox::warning(this, tr("Export"), tr("Document is not ready for export."));
         return;
     }
+
+    QString workingDirectory = directory;
+    QString targetTreeUri;
+#if defined(Q_OS_ANDROID)
+    if (AndroidPlatformBridge::isContentUri(directory)) {
+        // Export into an app-private staging directory first, then write every produced
+        // file into the directory the user picked through the Storage Access Framework.
+        targetTreeUri = directory;
+        AndroidPlatformBridge::requestPersistableWriteAccess(targetTreeUri);
+        workingDirectory = AndroidPlatformBridge::createTempDirectory("model-export");
+        if (workingDirectory.isEmpty()) {
+            QMessageBox::warning(this, tr("Export"), tr("Failed to create a temporary export directory."));
+            return;
+        }
+    }
+#endif
 
     // Determine model name: ds3 filename stem > rigType > "model"
     QString modelName;
@@ -2291,7 +2495,7 @@ void DocumentWindow::exportModelAndWavs(const QString& directory, const QString&
         animNames.push_back(anim.name.toStdString());
     }
 
-    QString modelPath = directory + "/" + modelName + "." + format;
+    QString modelPath = workingDirectory + "/" + modelName + "." + format;
 
     connect(thread, &QThread::started, worker, &ExportAnimationWorker::process);
     connect(worker, &ExportAnimationWorker::progress, this, [progressWidget](int current, int total) {
@@ -2377,7 +2581,7 @@ void DocumentWindow::exportModelAndWavs(const QString& directory, const QString&
 
                     std::string materialName = dust3d::surfaceMaterialName(material);
                     QString wavFilename = QString("%1/%2_%3_%4.wav")
-                                              .arg(directory)
+                                              .arg(workingDirectory)
                                               .arg(modelName)
                                               .arg(QString::fromStdString(animNames[i]))
                                               .arg(QString::fromStdString(materialName));
@@ -2394,6 +2598,17 @@ void DocumentWindow::exportModelAndWavs(const QString& directory, const QString&
         });
         connect(wavThread, &QThread::finished, this, [=]() {
             delete wavWorker;
+#if defined(Q_OS_ANDROID)
+            if (!targetTreeUri.isEmpty()) {
+                QString errorMessage;
+                if (!AndroidPlatformBridge::copyDirectoryContentsToPath(workingDirectory, targetTreeUri, &errorMessage)) {
+                    qWarning() << "Failed to copy exported files to the selected directory:" << errorMessage;
+                    if (!m_headless)
+                        QMessageBox::warning(this, tr("Export"), tr("Some exported files could not be saved: %1").arg(errorMessage));
+                }
+                AndroidPlatformBridge::removeTempDirectory(workingDirectory);
+            }
+#endif
             progressWidget->close();
             progressWidget->deleteLater();
         });
@@ -2748,7 +2963,11 @@ void DocumentWindow::openRecentFile()
     QAction* action = qobject_cast<QAction*>(sender());
     if (action) {
         QString fileName = action->data().toString();
+#if defined(Q_OS_ANDROID)
+        openPathAs(fileName, AndroidPlatformBridge::displayName(fileName));
+#else
         openPathAs(fileName, fileName);
+#endif
     }
 }
 
@@ -2776,6 +2995,10 @@ void DocumentWindow::updateRecentFileActions()
 
 QString DocumentWindow::strippedName(const QString& fullFileName)
 {
+#if defined(Q_OS_ANDROID)
+    if (AndroidPlatformBridge::isContentUri(fullFileName))
+        return AndroidPlatformBridge::displayName(fullFileName);
+#endif
     return QFileInfo(fullFileName).fileName();
 }
 

@@ -1,4 +1,5 @@
 #include "component_property_widget.h"
+#include "android_platform_bridge.h"
 #include "cut_face_preview.h"
 #include "float_number_widget.h"
 #include "flow_layout.h"
@@ -1200,7 +1201,11 @@ ComponentPropertyWidget::ComponentPropertyWidget(Document* document,
         QPushButton* importGlbButton = new QPushButton(tr("Import GLB File..."));
         importGlbButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
         connect(importGlbButton, &QPushButton::clicked, this, [=]() {
+#if defined(Q_OS_ANDROID)
+            QString filename = AndroidPlatformBridge::openFile(this, tr("Import GLB File"), tr("GLB Files (*.glb)"), true);
+#else
             QString filename = QFileDialog::getOpenFileName(this, tr("Import GLB File"), QString(), tr("GLB Files (*.glb)"));
+#endif
             if (filename.isEmpty())
                 return;
             QFile file(filename);
@@ -1365,6 +1370,21 @@ void ComponentPropertyWidget::pickColorImageForComponents(const std::vector<dust
                 emit setComponentColorImage(componentId, imageId);
             emit groupOperationAdded();
         });
+#elif defined(Q_OS_ANDROID)
+    const QString fileName = AndroidPlatformBridge::openFile(this, QString(),
+        tr("Image Files (*.png *.jpg *.jpeg *.bmp)"));
+    if (fileName.isEmpty())
+        return;
+    QImage* image = new QImage();
+    if (!AndroidPlatformBridge::loadImage(fileName, image)) {
+        delete image;
+        return;
+    }
+    auto imageId = ImageForever::add(image);
+    delete image;
+    for (const auto& componentId : componentIds)
+        emit setComponentColorImage(componentId, imageId);
+    emit groupOperationAdded();
 #else
     QString fileName = QFileDialog::getOpenFileName(this, QString(), QString(),
         tr("Image Files (*.png *.jpg *.jpeg *.bmp)"))
