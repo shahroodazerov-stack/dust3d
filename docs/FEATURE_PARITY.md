@@ -34,13 +34,13 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | --- | --- | --- | --- | --- | --- |
 | New Window | `File > New Window` (Ctrl+N) opens an empty document window | Same menu action; Android task keeps multiple windows (Qt single activity, Qt handles window stack); Back applies per-window close | platform | Implemented | G2, G4, G8 |
 | Open `.ds3` | `File > Open...` (Ctrl+O), native dialog | `AndroidPlatformBridge::openFile` → SAF picker (`All Files (*)`), returns `content://`; document parsed via `readFile` | platform | Verified (emulator) | G2, G4, G8 |
-| Import Document | `File > Import Document...` merges another `.ds3` as a group | `AndroidPlatformBridge::openFile` + content-aware read/name helpers | platform | Implemented / Device check required | G2, G8 |
+| Import Document | `File > Import Document...` merges another `.ds3` as a group | `AndroidPlatformBridge::openFile` + content-aware read/name helpers | platform | Verified (emulator: merged `Untitled.ds3`, new meshes generated) | G2, G8 |
 | Save | `File > Save` (Ctrl+S); first save asks for path; overrides existing file | Saves to current `content://` target via `AndroidPlatformBridge::writeFile`; requests persistable write grant; Save As picker on first save | platform | Implemented / Device check required | G2, G4, G8 |
 | Save As | `File > Save As...` | `AndroidPlatformBridge::saveFile` → SAF create-document picker, then stream write | platform | Verified (emulator) | G2, G8 |
 | Save All | `File > Save All` saves modified windows | Same; each window writes its own path/URI | platform | Implemented / Device check required | G2, G8 |
-| Recent files | File menu list of recent `.ds3` paths, clear entries | Stored via `QSettings`; entries are local paths or persisted SAF URIs; `displayName` shown; clear action unchanged | platform | Implemented / Device check required | G2, G8 |
+| Recent files | File menu list of recent `.ds3` paths, clear entries | Stored via `QSettings`; entries are local paths or persisted SAF URIs; `displayName` shown; clear action unchanged; welcome screen recent list is an in-window touch sheet on Android | platform | Verified (emulator: File menu list + welcome sheet opens saved `.ds3` on touch) | G2, G8 |
 | Unsaved-changes guard | Prompt on close/new/open/quit if modified | `MessageBox` in-window dimmed overlay (touch reaches buttons); Back routes through Qt window-close handling on all versions (KeyEvent on ≤12, `onBackPressed` re-dispatch on 13+, `enableOnBackInvokedCallback=false`) | package / platform | Verified (emulator) | G2, G8 |
-| Reopen after app restart | Recent file paths/`content://` URIs remain usable | `requestPersistableWriteAccess` calls `takePersistableUriPermission` for picked URIs | platform | Device check required | G8 |
+| Reopen after app restart | Recent file paths/`content://` URIs remain usable | `requestPersistableWriteAccess` calls `takePersistableUriPermission` for picked URIs | platform | Verified (emulator: recent list after force-stop reopened saved `.ds3`) / Device check required (third-party providers) | G8 |
 | Drag & drop `.ds3`/image files | Drop on window opens/imports/turnaround | Not available for touch; pointer/DeX drag-and-drop still handled by existing code (`setAcceptDrops(true)`) | platform | N/A (touch) / Implemented (pointer) | G2, G8 |
 | Quit | `File > Quit` (Ctrl+Q) with async work shutdown | Menu action; unaccepted Back closes the window through Qt's close path with the unsaved-changes prompt; background workers are cancelled on last-window close | platform / package | Implemented / Device check required | G2, G8 |
 
@@ -51,7 +51,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Export OBJ | `Export as OBJ...` writes `.obj` + `.mtl` | Staged in app cache, then `AndroidPlatformBridge::saveFile` + `copyLocalFileToPath` for both files | platform | Verified (emulator) | G2, G8 |
 | Export GLB | `Export as GLB...` writes binary glTF | Staged in cache, then SAF create-document + copy | platform | Verified (emulator) | G2, G8 |
 | Export FBX | `Export as FBX...` writes binary FBX | Staged in cache, then SAF create-document + copy | platform | Verified (emulator) | G2, G8 |
-| Export GLB and WAVs | Pick directory; writes `.glb` + per-clip `.wav` files | `AndroidPlatformBridge::selectDirectory` (SAF tree picker) + `copyDirectoryContentsToPath`; `completeBaseName` handles content URI names | platform | Implemented / Device check required | G2, G8 |
+| Export GLB and WAVs | Pick directory; writes `.glb` + per-clip `.wav` files | `AndroidPlatformBridge::selectDirectory` (SAF tree picker) + `copyDirectoryContentsToPath`; `completeBaseName` handles content URI names | platform | Verified (emulator: `Downloads/Dust3D` folder created via SAF tree picker, `Quadruped.glb` written) | G2, G8 |
 | Export FBX and WAVs | Pick directory; writes `.fbx` + `.wav` files | Same directory export bridge | platform | Implemented / Device check required | G2, G8 |
 | Export progress | `ExportProgressWidget` modal with progress | Same widget; export runs on worker threads; screen kept awake by activity flag | platform / package | Implemented | G2, G8 |
 | Textures/material maps | GLB/FBX embed colour, normal, metalness/roughness/AO maps | Same `GlbFileWriter`/`FbxFile`/`UvMapGenerator` writes images into staged files | gles / platform | Implemented | G2, G8 |
@@ -117,7 +117,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 
 | Feature | Desktop behavior | Android mechanism | Owner | Status | Verification |
 | --- | --- | --- | --- | --- | --- |
-| Rig templates | Bone panel Template combo: None, Biped, Bird, Fish, Insect, Quadruped, Snake, Spider (XML from `Document::rigTemplateFiles()`) | Same; templates compiled in qrc, parsed identically | platform | Implemented | G2, G8 |
+| Rig templates | Bone panel Template combo: None, Biped, Bird, Fish, Insect, Quadruped, Snake, Spider (XML from `Document::rigTemplateFiles()`) | Same; templates compiled in qrc, parsed identically | platform | Verified (emulator: Quadruped applied, skeleton mesh generated, template preview renders) / Device check required (remaining templates) | G2, G8 |
 | Bone list/properties | `Window > Bones` dock, add/rename bone, properties | Same dock/widgets; touch-friendly standard controls | platform | Implemented | G2, G8 |
 | Assign selected edges to bone | Button "Assign Selected Edges (Enter)" | Same button; select edges on canvas by tap/drag | input / platform | Implemented / Device check required | G2, G8 |
 | Select bone edges | Button | Same | input | Implemented | G2, G8 |
@@ -154,7 +154,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 
 | Feature | Desktop behavior | Android mechanism | Owner | Status | Verification |
 | --- | --- | --- | --- | --- | --- |
-| Docks (Parts/Bones/Animations) | `Window` menu toggles, dockable panels | QDockWidget tabs on Android; start hidden on phone-width screens (<600 dp) and reopen from `Window` menu; close button hides again | platform / lead | Verified (emulator: Bones dock) / Device check required (Parts/Animations) | G2, G8 |
+| Docks (Parts/Bones/Animations) | `Window` menu toggles, dockable panels | QDockWidget tabs on Android; start hidden on phone-width screens (<600 dp) and reopen from `Window` menu; close button hides again | platform / lead | Verified (emulator: Bones and Animations docks open from `Window` menu; template preview renders) / Device check required (dock editing controls) | G2, G8 |
 | Dialogs menu | Lists open non-modal dialogs | Same | platform | Implemented | G2, G8 |
 | Debug log dialog | `Window > Debug` opens `LogBrowserDialog`, log file in home dir | Log path under standard/home dir on Android; SAF save; content-aware read | platform | Implemented / Device check required | G2, G8 |
 | Replay Steps window | `Window > Replay Steps` re-executes workflow steps | Same widgets; functions CPU-side | platform | Implemented | G2, G8 |
@@ -192,7 +192,7 @@ glslangValidator, `G8` device smoke checklist in `docs/ANDROID_PORT.md` §9.
 | Desktop drag & drop | Touch devices have no OS drag-and-drop from file manager. Drop handlers remain for pointer/DeX usage. | File picking via SAF covers the feature. | platform |
 | Recent files persistence | SAF URIs from third-party providers may not be persistable; Qt Download provider URIs use numeric document IDs (`QFileInfo::suffix()` empty). | Persistable permission requested; `displayName()/completeBaseName()` handle URI naming; verify on device. | platform |
 | ABI coverage | Only `arm64-v8a` Qt kit is installed in the sandbox; no x86_64 emulator or 32-bit ARM APK. | `ANDROID_ABIS=arm64-v8a`; more ABIs can be added by installing matching Qt 6.7.3 kits. | build |
-| Emulator/device testing | No KVM/emulator in sandbox. | Static gates + explicit device smoke checklist; parity rows needing runtime stay "Device check required". | factory / lead |
+| Emulator/device testing | x86_64 API 30 SwiftShader emulator pass done; no arm64 device in sandbox. | Static gates + emulator smoke (`docs/ANDROID_PORT.md` §9) + device checklist; hardware-only rows stay "Device check required". | factory / lead |
 | 16 KB page size (Android 15) | NDK r26 defaults to 4 KB segment alignment unless built with `-Wl,-z,max-page-size=16384`; `verify_apk.py` reports alignment as WARN. | Check report; add link flag if target devices require 16 KB pages. | build |
 | Host Qt glib dependency | Qt 6.7.3 host tools are RHEL8 builds needing `libglib-2.0.so.0`. | `env.sh`/sysroot libs or install `libglib2.0-0t64`. | build |
 | Multi-window desktop expectations | Qt Android uses one Activity; "New Window" opens additional Qt windows inside it. | Same document windows/menus; verify task switching/Back behavior on device. | package / platform |

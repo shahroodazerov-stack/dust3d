@@ -124,15 +124,29 @@ on any GLES context.
   multisampled FBO rendered correctly (magenta clear read back as
   `255,0,255,255`) but the resolved texture stayed empty on GLES SwiftShader,
   so Qt's RHI compositor drew nothing. Single-sampled rendering fixed the
-  welcome preview and the main 3D canvas. `SceneWidget` also sets
-  `WA_AlwaysStackOnTop` on Android so the preview draws above the styled
-  translucent overlay card; `ModelWidget` already used that attribute.
+  welcome preview and the main 3D canvas. The temporary
+  `WA_AlwaysStackOnTop` on the welcome `SceneWidget` was removed: child
+  overlays (recent-files sheet) draw above the preview and the preview still
+  renders on the emulator; `ModelWidget` keeps the attribute.
+- **Lazy model shader load**: `ModelWidget::updateMesh()` can create
+  `ModelOpenGLProgram` before the first paint (for example the hidden Bones
+  template preview when a rigged document is loaded from disk).
+  `ModelWidget::paintGL()` now loads the program whenever `isLoaded()` is
+  false, fixing blank template/skinned previews and the `shader program is
+  not linked` uniform warnings seen on the emulator.
 - **Message boxes (Android)**: `application/sources/message_box.h` replaces
   window-based `QMessageBox::exec()` with an in-window dimmed scrim and
   centered panel (`Yes`/`No`/`OK`/`Cancel`, default focus, Back = negative
   button). Qt temporarily lowers styled dialog windows on Android, so touches
   meant for a separate `QMessageBox` window went to the window underneath;
   the in-window overlay receives touch through the normal widget hit test.
+- **Recent files list (Android)**: the welcome screen's recent clock button
+  opened a `QMenu` popup whose items ignored touch taps on the emulator
+  (hardware keyboard worked). On Android it now opens an in-window dimmed
+  `RecentFilesOverlay` sheet (`turnaround_overlay_widget.cc`) with full-width
+  touch rows; Back/Escape or a tap on the scrim closes it. Desktop keeps the
+  original `QMenu`. `DocumentWindow::openRecentFile(const QString&)` shares
+  the same unsaved-changes guard and Android display-name opening.
 - **Back key with popup menus (Android)**: `AndroidBackKeyFilter` in `main.cc`
   catches `Qt::Key_Back` while `QApplication::activePopupWidget()` is set and
   closes the menu/combo popup on the press, so Back does not bubble up to Qt's
@@ -333,27 +347,37 @@ SwiftShader software GPU), then a real-device pass:
       About reports `OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)` and
       `shader: OpenGL ES GLSL ES 3.00 core: false`.
 - [x] Welcome preview renders the animated creatures with QOpenGLWidget
-      (after disabling MSAA FBOs on Android).
+      (after disabling MSAA FBOs on Android, and without
+      `WA_AlwaysStackOnTop`).
+- [x] Welcome recent-files sheet opens on touch and tapping `Untitled.ds3`
+      reopens the saved document; recent list survives force-stop/relaunch.
 - [x] Turnaround editor: front + side images picked via SAF, compact phone
       tabs, discard-changes prompt, `Use Image` applies reference images to
       the canvas.
 - [x] Main 3D canvas renders the mesh (ModelWidget) with wireframe lines;
-      `Window > Bones` dock opens beside a still-rendering canvas; 3D view
-      drag orbits the camera.
+      `Window > Bones` and `Window > Animations` docks open beside a
+      still-rendering canvas; `Quadruped` template applied, skeleton mesh
+      generated and Bones template preview renders the skeleton; 3D view drag
+      orbits the camera.
 - [x] `View > Toggle Wireframe` toggles mesh edge lines; Edit / Help / File
       menus render all items; `Help > About` shows live GL info and Back closes
       it.
 - [x] Add node with `+` tool tap → mesh generated and cube rendered.
-- [x] Save As (`Untitled.ds3`), Export OBJ/GLB/FBX, then reopen `.ds3` via
-      welcome `Open` and restore cube + images.
-- [x] Unsaved-changes prompt on Back uses the in-window overlay; Yes exits,
-      tapping buttons works; Back dismisses an open popup menu instead of
-      closing the app.
+- [x] Save As (`Untitled.ds3`), Export OBJ/GLB/FBX, Export GLB and WAVs to a
+      new `Downloads/Dust3D` SAF folder (`Quadruped.glb` written), then reopen
+      `.ds3` via welcome `Open` / recent list and restore cube + images.
+- [x] `File > Import Document...` SAF picker opened and importing
+      `Untitled.ds3` merged its meshes (UV mapping generated for meshIds 2/3).
+- [x] `File > New Window` opens a second window and Back returns to the
+      previous one.
+- [x] Unsaved-changes prompt on Back uses the in-window overlay; Yes/No taps
+      work; Back dismisses an open popup menu instead of closing the app.
 - [x] Immersive fullscreen (no status/navigation bars), 360x640 dp portrait.
 
 Not covered by the emulator pass (stay in the real-device checklist): two-finger
-pan/pinch/twist, long-press context menus, rig/animation/paint/UV workflows,
-GLB+WAV/FBX+WAV directory export, audio playback, soft keyboard input,
+pan/pinch/twist, long-press context menus, rig templates other than Quadruped /
+bone assignment / skinning edits, animation playback, paint/UV editing
+workflows, FBX+WAV directory export, audio playback, soft keyboard input,
 rotation/background lifecycle, Android 13+ Back path and large-model memory.
 
 ### Real-device smoke checklist
